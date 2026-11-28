@@ -46,6 +46,24 @@ Next, in this order:
      Down"), X as "JoyButton5" before; D-pad, Start, Select in the menus. Not tested: a race
      with a layout using 0xe2..0xe8 (the game's keyboard way, [0x51c3d4 + code]), a real pad's triggers in the assignment. Kit: `pad_start` and the
      pad log also into recomp_kit.
+   - Force feedback (2026-11-28, asked in #3): the game's own DirectInput effects (0x435164
+     starts them at a race's start: EnumEffects callback 0x4344e4 makes a constant force
+     0x51c2fc, a triangle 0x51c348, a spring 0x51c394; 0x434ad4 sets them each race frame,
+     every 0.16 s; 0x434a34 stops them). Constant force = collisions (150 ms), triangle = road
+     (always ~10.5%, period 60 ms falling slightly with speed up to 25; more on contacts),
+     spring = a wheel's centring. `dinput.rs`: the effects onto the pad's motors through gilrs
+     (crashes the big motor, the triangle beyond its rest the small one, the spring nothing);
+     their state in the effect objects (savestates). On the user's Xbox One pad gilrs' "weak"
+     is the big motor (felt). The game turns force feedback on only with a layout saying
+     "ForceFeedback On" (only Joystick.clo): `pad::ff_start` turns it on always ([0x73ad14]).
+     Tested by the user (Joystick layout): quiet standing, road on the small, crashes on the
+     big motor. Not tested: the Custom layout by hand (a replay shows the effects made). No
+     engine rumble: the game's effects know nothing of the engine (the user: fine). Kit: the
+     effects also into recomp_kit.
+   - Recordings (2026-11-28, the user): the triggers were recorded as held only
+     (`pad@RT*n`, replayed as fully pulled); now as far as pulled (`pad@RT=0.4*n`, held
+     fully: `pad@RT*n`; `record.rs`, test `triggers_analog`). Recordings before: triggers wrong.
+     Kit: also into recomp_kit.
 4. A new recording whose savestate loads (rec8's does not): bit-exact race logs again.
 5. The depth read's remaining wait (~5%), then the next hot functions (0x4bc2f8 Glide_Scene,
    0x455e40, 0x414b68).

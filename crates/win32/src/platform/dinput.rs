@@ -18,6 +18,7 @@ use gilrs::{Axis, Button, Gilrs};
 use recomp::rt::Cpu;
 use std::cell::RefCell;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const DI_OK: u32 = 0;
 const E_NOTIMPL: u32 = 0x8000_4001;
@@ -170,8 +171,16 @@ fn trigger_value(pad: usize, left: bool, v: f32) -> f32 {
 /// Our button for a gilrs event of `pad` that presses one.
 fn pressed_by(pad: usize, e: &gilrs::EventType) -> Option<u32> {
     match *e {
-        gilrs::EventType::ButtonChanged(Button::RightTrigger2, v, _) if trigger_down(pad, false, v) => Some(0),
-        gilrs::EventType::ButtonChanged(Button::LeftTrigger2, v, _) if trigger_down(pad, true, v) => Some(1),
+        gilrs::EventType::ButtonChanged(Button::RightTrigger2, v, _)
+            if trigger_down(pad, false, v) =>
+        {
+            Some(0)
+        }
+        gilrs::EventType::ButtonChanged(Button::LeftTrigger2, v, _)
+            if trigger_down(pad, true, v) =>
+        {
+            Some(1)
+        }
         gilrs::EventType::ButtonPressed(b, _) => BUTTONS
             .iter()
             .position(|&x| x == b)
@@ -182,8 +191,14 @@ fn pressed_by(pad: usize, e: &gilrs::EventType) -> Option<u32> {
 
 fn read(g: &gilrs::Gamepad) -> Pad {
     let id: usize = g.id().into();
-    let trigger = |b, left| g.button_data(b).map_or(0.0, |d| trigger_value(id, left, d.value()));
-    let triggers = [trigger(Button::RightTrigger2, false), trigger(Button::LeftTrigger2, true)];
+    let trigger = |b, left| {
+        g.button_data(b)
+            .map_or(0.0, |d| trigger_value(id, left, d.value()))
+    };
+    let triggers = [
+        trigger(Button::RightTrigger2, false),
+        trigger(Button::LeftTrigger2, true),
+    ];
     let mut buttons = (triggers[0] > 0.3) as u32 | ((triggers[1] > 0.3) as u32) << 1;
     for (b, n) in BUTTONS.into_iter().zip(BUTTON_NUMBERS) {
         buttons |= (g.is_pressed(b) as u32) << n;
@@ -217,12 +232,13 @@ fn describe(id: usize, p: &gilrs::Gamepad) {
     let code = |c: Option<gilrs::ev::Code>| c.map_or("none".to_string(), |c| c.to_string());
     let hex = |v: Option<u16>| v.map_or("?".to_string(), |v| format!("{v:04x}"));
     log!(
-        "pad {id}: {} (system: {}, vendor {} product {}, mapping {:?}): RT {}, LT {}, axes LeftZ {}, RightZ {}",
+        "pad {id}: {} (system: {}, vendor {} product {}, mapping {:?}, rumble {}): RT {}, LT {}, axes LeftZ {}, RightZ {}",
         p.name(),
         p.os_name(),
         hex(p.vendor_id()),
         hex(p.product_id()),
         p.mapping_source(),
+        if p.is_ff_supported() { "yes" } else { "no" },
         code(p.button_code(Button::RightTrigger2)),
         code(p.button_code(Button::LeftTrigger2)),
         code(p.axis_code(Axis::LeftZ)),
@@ -346,6 +362,7 @@ fn update() {
         v[16..].copy_from_slice(&[p.stick[0], -p.stick[1], p.stick[2], -p.stick[3]]);
         super::record::pad(&v);
     }
+    rumble(&now);
     let was = pads.first().is_some_and(|e| e.pad.start);
     let start = now.first().is_some_and(|e| e.pad.start);
     *pads = now;
@@ -592,7 +609,8 @@ fn dev_query(c: &mut Cpu) -> u32 {
     DI_OK
 }
 
-/// GetCapabilities(DIDEVCAPS): attached, no force feedback, 2 axes, 15 buttons, no POV.
+/// GetCapabilities(DIDEVCAPS): attached, force feedback (the rumble motors, see the section
+/// below; a pad without them just stays still), 2 axes, 15 buttons, no POV.
 fn get_capabilities(c: &mut Cpu) -> u32 {
     let p = arg(c, 1);
     let m = mem();
@@ -602,7 +620,7 @@ fn get_capabilities(c: &mut Cpu) -> u32 {
     }
     m.slice(p + 4, size as usize - 4).fill(0);
     for (k, v) in [
-        DIDC_ATTACHED,
+        DIDC_ATTACHED | DIDC_FORCEFEEDBACK,
         DIDEVTYPE_JOYSTICK | DIDEVTYPEJOYSTICK_GAMEPAD << 8,
         2,
         15,
@@ -725,20 +743,450 @@ static DEVICE: &[Import] = &[
     ("IDirectInputDevice2A::GetDeviceInfo", 2, not_impl),
     ("IDirectInputDevice2A::RunControlPanel", 3, ok),
     ("IDirectInputDevice2A::Initialize", 4, ok),
-    ("IDirectInputDevice2A::CreateEffect", 5, not_impl),
-    ("IDirectInputDevice2A::EnumEffects", 4, ok),
+    ("IDirectInputDevice2A::CreateEffect", 5, create_effect),
+    ("IDirectInputDevice2A::EnumEffects", 4, enum_effects),
     ("IDirectInputDevice2A::GetEffectInfo", 3, not_impl),
-    ("IDirectInputDevice2A::GetForceFeedbackState", 2, not_impl),
+    ("IDirectInputDevice2A::GetForceFeedbackState", 2, ff_state),
     (
         "IDirectInputDevice2A::SendForceFeedbackCommand",
         2,
-        not_impl,
+        ff_command,
     ),
     ("IDirectInputDevice2A::EnumCreatedEffectObjects", 4, ok),
     ("IDirectInputDevice2A::Escape", 2, not_impl),
     ("IDirectInputDevice2A::Poll", 1, ok),
     ("IDirectInputDevice2A::SendDeviceData", 5, not_impl),
 ];
+
+// ---- force feedback ---------------------------------------------------------------------------
+// The game's effects on the pad's rumble motors: constant forces and ramps (a wheel's push: bumps,
+// crashes) on the big motor, periodic ones (a wheel's shaking: the engine, the road) beyond their
+// rest on the small one, each as strong as its magnitude times its gain. Conditions (a wheel's
+// spring) have no motor. A pad has no direction, so the effects' directions are not used.
+// object (IDirectInputEffect): vtable, references, `Effect`; what plays in `PLAYING`.
+
+const DIDC_FORCEFEEDBACK: u32 = 0x100;
+const DIEFT_CONSTANTFORCE: u32 = 1;
+const DIEFT_RAMPFORCE: u32 = 2;
+const DIEFT_PERIODIC: u32 = 3;
+const DIEFT_CONDITION: u32 = 4;
+const DIEP_DURATION: u32 = 1;
+const DIEP_GAIN: u32 = 4;
+const DIEP_TYPESPECIFICPARAMS: u32 = 0x100;
+const DIEP_START: u32 = 0x2000_0000;
+const DIEGES_PLAYING: u32 = 1;
+const DISFFC_RESET: u32 = 1;
+const DISFFC_STOPALL: u32 = 2;
+const DISFFC_PAUSE: u32 = 4;
+const DISFFC_CONTINUE: u32 = 8;
+const DISFFC_SETACTUATORSON: u32 = 0x10;
+const DISFFC_SETACTUATORSOFF: u32 = 0x20;
+const DIGFFS_STOPPED: u32 = 2;
+const DIGFFS_ACTUATORSON: u32 = 0x10;
+const DIGFFS_ACTUATORSOFF: u32 = 0x20;
+const DIGFFS_POWERON: u32 = 0x40;
+const INFINITE: u32 = 0xffff_ffff;
+
+/// The effects DirectInput knows, in the order of their GUIDs (GUID_ConstantForce + k).
+const FX_NAMES: [&str; 11] = [
+    "Constant force",
+    "Ramp force",
+    "Square",
+    "Sine",
+    "Triangle",
+    "Sawtooth up",
+    "Sawtooth down",
+    "Spring",
+    "Damper",
+    "Inertia",
+    "Friction",
+];
+
+fn fx_guid(k: u32) -> [u8; 16] {
+    guid(
+        0x1354_1c20 + k,
+        0x8e33,
+        0x11d0,
+        [0x9a, 0xd0, 0x00, 0xa0, 0xc9, 0xa0, 0x6e, 0x35],
+    )
+}
+
+fn fx_type(k: u32) -> u32 {
+    match k {
+        0 => DIEFT_CONSTANTFORCE,
+        1 => DIEFT_RAMPFORCE,
+        2..=6 => DIEFT_PERIODIC,
+        _ => DIEFT_CONDITION,
+    }
+}
+
+/// An effect the game made, kept in its object (savestates have it then): its pad, type
+/// (DIEFT_*), duration (µs), gain and magnitude (0...1).
+struct Effect {
+    pad: u32,
+    kind: u32,
+    duration: u32,
+    gain: f32,
+    magnitude: f32,
+}
+
+/// An effect object's size after its vtable: references, then `Effect`.
+const FX_SIZE: u32 = 0x18;
+
+impl Effect {
+    fn load(o: u32) -> Effect {
+        let m = mem();
+        Effect {
+            pad: m.rd32(o + 8).min(1),
+            kind: m.rd32(o + 0xc),
+            duration: m.rd32(o + 0x10),
+            gain: f32::from_bits(m.rd32(o + 0x14)),
+            magnitude: f32::from_bits(m.rd32(o + 0x18)),
+        }
+    }
+
+    fn store(&self, o: u32) {
+        let m = mem();
+        m.wr32(o + 8, self.pad);
+        m.wr32(o + 0xc, self.kind);
+        m.wr32(o + 0x10, self.duration);
+        m.wr32(o + 0x14, self.gain.to_bits());
+        m.wr32(o + 0x18, self.magnitude.to_bits());
+    }
+
+    /// Its place in `PLAYING`: constant forces and ramps, periodic effects, conditions.
+    fn slot(&self) -> usize {
+        match self.kind {
+            DIEFT_CONSTANTFORCE | DIEFT_RAMPFORCE => 0,
+            DIEFT_PERIODIC => 1,
+            _ => 2,
+        }
+    }
+
+    /// The parameters `flags` names from a DIEFFECT (the magnitude: a constant force's
+    /// lMagnitude, a ramp's lStart, a periodic effect's dwMagnitude).
+    fn set(&mut self, eff: u32, flags: u32) {
+        let m = mem();
+        if flags & DIEP_DURATION != 0 {
+            self.duration = m.rd32(eff + 8);
+        }
+        if flags & DIEP_GAIN != 0 {
+            self.gain = m.rd32(eff + 0x10).min(10000) as f32 / 10000.0;
+        }
+        let p = m.rd32(eff + 0x30);
+        if flags & DIEP_TYPESPECIFICPARAMS != 0
+            && self.kind != DIEFT_CONDITION
+            && p != 0
+            && m.rd32(eff + 0x2c) >= 4
+        {
+            self.magnitude = (m.rd32(p) as i32).unsigned_abs().min(10000) as f32 / 10000.0;
+        }
+    }
+}
+
+/// What plays on a game pad (one effect of each kind: the game makes no more): how strong, and
+/// when it ends (None: never).
+#[derive(Clone, Copy)]
+struct Play {
+    level: f32,
+    ends: Option<Option<Instant>>,
+}
+
+impl Play {
+    fn playing(&self, now: Instant) -> bool {
+        self.ends.is_some_and(|e| e.is_none_or(|t| now < t))
+    }
+}
+
+const STOPPED: Play = Play {
+    level: 0.0,
+    ends: None,
+};
+
+/// Each game pad's effects by `Effect::slot`.
+static PLAYING: Mutex<[[Play; 3]; 2]> = Mutex::new([[STOPPED; 3]; 2]);
+/// Each game pad's motors switched off (DISFFC_SETACTUATORSOFF, DISFFC_PAUSE).
+static MOTORS_OFF: Mutex<[bool; 2]> = Mutex::new([false; 2]);
+
+/// EnumEffects(callback, ref, type): DIEFFECTINFOA for each effect of the type asked for.
+fn enum_effects(c: &mut Cpu) -> u32 {
+    let (cb, user, kind) = (arg(c, 1), arg(c, 2), arg(c, 3) & 0xff);
+    let info = alloc(0x124);
+    let m = mem();
+    for (k, name) in (0..).zip(FX_NAMES) {
+        if kind != 0 && kind != fx_type(k) {
+            continue;
+        }
+        m.slice(info, 0x124).fill(0);
+        m.wr32(info, 0x124);
+        m.slice(info + 4, 16).copy_from_slice(&fx_guid(k));
+        m.wr32(info + 0x14, fx_type(k));
+        put_cstr(info + 0x20, name, 260);
+        if guest_call(c, cb, &[info, user]) == 0 {
+            break;
+        }
+    }
+    free(info);
+    DI_OK
+}
+
+/// CreateEffect(guid, DIEFFECT, out, outer).
+fn create_effect(c: &mut Cpu) -> u32 {
+    let (d, g, eff, out) = (arg(c, 0), guid_at(arg(c, 1)), arg(c, 2), arg(c, 3));
+    let m = mem();
+    let Some(k) = (0..FX_NAMES.len() as u32).find(|&k| fx_guid(k) == g) else {
+        m.wr32(out, 0);
+        return E_NOTIMPL;
+    };
+    let o = super::com_new(EFFECT, FX_SIZE);
+    m.wr32(o + 4, 1);
+    let mut e = Effect {
+        pad: m.rd32(d + 8).min(1),
+        kind: fx_type(k),
+        duration: INFINITE,
+        gain: 1.0,
+        magnitude: 0.0,
+    };
+    if eff != 0 {
+        e.set(eff, DIEP_DURATION | DIEP_GAIN | DIEP_TYPESPECIFICPARAMS);
+    }
+    e.store(o);
+    pad_log!("CreateEffect: {} on pad {}", FX_NAMES[k as usize], e.pad);
+    m.wr32(out, o);
+    DI_OK
+}
+
+/// GetForceFeedbackState(out): powered, motors on or off, none playing.
+fn ff_state(c: &mut Cpu) -> u32 {
+    let (d, out) = (arg(c, 0), arg(c, 1));
+    let n = mem().rd32(d + 8).min(1) as usize;
+    let now = Instant::now();
+    let playing = PLAYING.lock().unwrap()[n].iter().any(|p| p.playing(now));
+    let off = MOTORS_OFF.lock().unwrap()[n];
+    let state = DIGFFS_POWERON
+        | if off {
+            DIGFFS_ACTUATORSOFF
+        } else {
+            DIGFFS_ACTUATORSON
+        }
+        | if playing { 0 } else { DIGFFS_STOPPED };
+    mem().wr32(out, state);
+    DI_OK
+}
+
+/// SendForceFeedbackCommand(command): reset and stop all stop the pad's effects (they stay
+/// made: the game makes its own again after a reset), pause and motors off silence them.
+fn ff_command(c: &mut Cpu) -> u32 {
+    let (d, cmd) = (arg(c, 0), arg(c, 1));
+    let n = mem().rd32(d + 8).min(1) as usize;
+    if cmd & (DISFFC_RESET | DISFFC_STOPALL) != 0 {
+        PLAYING.lock().unwrap()[n] = [STOPPED; 3];
+    }
+    let mut off = MOTORS_OFF.lock().unwrap();
+    if cmd & (DISFFC_PAUSE | DISFFC_SETACTUATORSOFF) != 0 {
+        off[n] = true;
+    }
+    if cmd & (DISFFC_CONTINUE | DISFFC_SETACTUATORSON) != 0 {
+        off[n] = false;
+    }
+    pad_log!("SendForceFeedbackCommand({cmd:#x}) to pad {n}");
+    DI_OK
+}
+
+/// GetEffectGuid(out).
+fn fx_guid_of(c: &mut Cpu) -> u32 {
+    let (o, out) = (arg(c, 0), arg(c, 1));
+    let kind = Effect::load(o).kind;
+    let k = (0..).find(|&k| fx_type(k) == kind).unwrap_or(0);
+    mem().slice(out, 16).copy_from_slice(&fx_guid(k));
+    DI_OK
+}
+
+/// The lowest strength seen of each game pad's periodic effect: its rest. Games shake a wheel a
+/// little all the time (Motorhead: 10%, standing too); a pad rumbles for what goes beyond.
+static PERIODIC_REST: Mutex<[f32; 2]> = Mutex::new([1.0; 2]);
+
+/// How strong effect `e` rumbles, 0...1.
+fn level(e: &Effect) -> f32 {
+    let v = e.magnitude * e.gain;
+    if e.slot() != 1 {
+        return v;
+    }
+    let mut rest = PERIODIC_REST.lock().unwrap();
+    let rest = &mut rest[e.pad as usize];
+    *rest = rest.min(v);
+    ((v - *rest) / (1.0 - *rest).max(0.01)).max(0.0)
+}
+
+/// Start effect `o` for `iterations` times its duration.
+fn fx_play(o: u32, iterations: u32) {
+    let e = Effect::load(o);
+    let ends = match (e.duration, iterations) {
+        (INFINITE, _) | (_, INFINITE) => None,
+        (d, n) => Some(Instant::now() + Duration::from_micros(d as u64 * n.max(1) as u64)),
+    };
+    PLAYING.lock().unwrap()[e.pad as usize][e.slot()] = Play {
+        level: level(&e),
+        ends: Some(ends),
+    };
+}
+
+/// SetParameters(DIEFFECT, flags): DIEP_START (re)starts it.
+fn fx_set(c: &mut Cpu) -> u32 {
+    let (o, eff, flags) = (arg(c, 0), arg(c, 1), arg(c, 2));
+    let mut e = Effect::load(o);
+    e.set(eff, flags);
+    e.store(o);
+    if flags & DIEP_START != 0 {
+        fx_play(o, 1);
+    } else {
+        PLAYING.lock().unwrap()[e.pad as usize][e.slot()].level = level(&e);
+    }
+    DI_OK
+}
+
+/// Start(iterations, flags).
+fn fx_start(c: &mut Cpu) -> u32 {
+    fx_play(arg(c, 0), arg(c, 1));
+    DI_OK
+}
+
+fn fx_stop(c: &mut Cpu) -> u32 {
+    let e = Effect::load(arg(c, 0));
+    PLAYING.lock().unwrap()[e.pad as usize][e.slot()].ends = None;
+    DI_OK
+}
+
+/// GetEffectStatus(out): playing or not.
+fn fx_status(c: &mut Cpu) -> u32 {
+    let (o, out) = (arg(c, 0), arg(c, 1));
+    let e = Effect::load(o);
+    let playing = PLAYING.lock().unwrap()[e.pad as usize][e.slot()].playing(Instant::now());
+    mem().wr32(out, if playing { DIEGES_PLAYING } else { 0 });
+    DI_OK
+}
+
+static EFFECT: &[Import] = &[
+    ("IDirectInputEffect::QueryInterface", 3, not_impl),
+    ("IDirectInputEffect::AddRef", 1, add_ref),
+    ("IDirectInputEffect::Release", 1, release),
+    ("IDirectInputEffect::Initialize", 4, ok),
+    ("IDirectInputEffect::GetEffectGuid", 2, fx_guid_of),
+    ("IDirectInputEffect::GetParameters", 3, not_impl),
+    ("IDirectInputEffect::SetParameters", 3, fx_set),
+    ("IDirectInputEffect::Start", 3, fx_start),
+    ("IDirectInputEffect::Stop", 1, fx_stop),
+    ("IDirectInputEffect::GetEffectStatus", 2, fx_status),
+    ("IDirectInputEffect::Download", 1, ok),
+    ("IDirectInputEffect::Unload", 1, ok),
+    ("IDirectInputEffect::Escape", 2, not_impl),
+];
+
+/// A real pad's two motors: gilrs effects that always play, as strong as their gain.
+struct Motors {
+    id: usize,
+    fx: Option<[gilrs::ff::Effect; 2]>,
+    gain: [f32; 2],
+}
+
+thread_local! {
+    static MOTORS: RefCell<Vec<Motors>> = const { RefCell::new(Vec::new()) };
+}
+
+fn new_motors(g: &mut Gilrs, id: gilrs::GamepadId) -> Option<[gilrs::ff::Effect; 2]> {
+    use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder};
+    let mut motor = |kind| {
+        EffectBuilder::new()
+            .add_effect(BaseEffect {
+                kind,
+                ..Default::default()
+            })
+            .gamepads(&[id])
+            .gain(0.0)
+            .finish(g)
+            .and_then(|e| e.play().map(|_| e))
+            .map_err(|e| log!("warn: pad {}: no rumble: {e}", usize::from(id)))
+            .ok()
+    };
+    // the big motor first, then the small one: on an Xbox One pad (Windows) gilrs' "weak" turns
+    // the big motor and "strong" the small one (felt)
+    Some([
+        motor(BaseEffectType::Weak {
+            magnitude: u16::MAX,
+        })?,
+        motor(BaseEffectType::Strong {
+            magnitude: u16::MAX,
+        })?,
+    ])
+}
+
+/// The game's effects onto the real pads behind its pads (main thread, at every read).
+fn rumble(pads: &[Entry]) {
+    let now = Instant::now();
+    let mut want: Vec<(usize, [f32; 2])> = Vec::new();
+    {
+        let playing = *PLAYING.lock().unwrap();
+        let off = *MOTORS_OFF.lock().unwrap();
+        for n in 0..2 {
+            let Some(id) = connected(pads, n as u32).and_then(|k| pads[k].id) else {
+                continue;
+            };
+            let level = |p: &Play| {
+                if !off[n] && p.playing(now) {
+                    p.level
+                } else {
+                    0.0
+                }
+            };
+            let m = [level(&playing[n][0]), level(&playing[n][1])];
+            match want.iter_mut().find(|w| w.0 == id) {
+                Some(w) => w.1 = [w.1[0].max(m[0]), w.1[1].max(m[1])],
+                None => want.push((id, m)),
+            }
+        }
+    }
+    GILRS.with(|g| {
+        let mut g = g.borrow_mut();
+        let Some(Some(g)) = g.as_mut() else {
+            return;
+        };
+        MOTORS.with(|motors| {
+            let mut motors = motors.borrow_mut();
+            // a pad's motors are made the first time it should rumble
+            for &(id, gain) in &want {
+                if gain == [0.0; 2] || motors.iter().any(|m| m.id == id) {
+                    continue;
+                }
+                let Some(gid) = g.gamepads().map(|(i, _)| i).find(|&i| usize::from(i) == id) else {
+                    continue;
+                };
+                let supported = g.gamepad(gid).is_ff_supported();
+                pad_log!(
+                    "pad {id}: rumble {}",
+                    if supported { "on" } else { "not supported" }
+                );
+                let fx = supported.then(|| new_motors(g, gid)).flatten();
+                motors.push(Motors {
+                    id,
+                    fx,
+                    gain: [0.0; 2],
+                });
+            }
+            for m in motors.iter_mut() {
+                let gain = want.iter().find(|w| w.0 == m.id).map_or([0.0; 2], |w| w.1);
+                for i in 0..2 {
+                    let changed = (gain[i] - m.gain[i]).abs() > 0.01;
+                    if changed || (gain[i] == 0.0) != (m.gain[i] == 0.0) {
+                        m.gain[i] = gain[i];
+                        if let Some(fx) = &m.fx {
+                            let _ = fx[i].set_gain(gain[i]);
+                        }
+                    }
+                }
+            }
+        });
+    });
+}
 
 /// The game's pad n as it is now.
 pub fn current_pad(n: u32) -> Pad {

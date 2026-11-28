@@ -28,6 +28,19 @@ const MENU_PAD: Us = Us(0x737e74);
 /// The control codes of the tasks, in the layout's order.
 const TASKS: Us = Us(0x73ad18);
 
+/// The race's force feedback starts (eax 1: the effects are made); from the race's start with
+/// `FORCE_FEEDBACK`, which the race's frames check too.
+pub const FF_START: Us = Us(0x435164);
+/// The layout's "ForceFeedback On" (only Joystick.clo has it).
+const FORCE_FEEDBACK: Us = Us(0x73ad14);
+
+/// Force feedback whatever the layout (the pad's rumble, `dinput`).
+pub fn ff_start(c: &mut Cpu) {
+    mem().wr32(FORCE_FEEDBACK.at(), 1);
+    c.r[EAX] = 1;
+    call_original(c, FF_START.at());
+}
+
 /// Our pad buttons (`dinput::CONTROLS`).
 const B: u32 = 2;
 const A: u32 = 3;

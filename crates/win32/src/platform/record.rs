@@ -141,7 +141,9 @@ impl Recorder {
             if *old != 0.0 {
                 let name = super::dinput::CONTROLS[k];
                 let hold = t.saturating_sub(*since).max(1);
-                out.push(if k < 16 {
+                // the triggers (0, 1) as far as they are pulled, like the axes
+                let analog = k < 2 && *old != 1.0 || k >= 16;
+                out.push(if !analog {
                     format!("{since}:pad@{name}*{hold}")
                 } else {
                     format!("{since}:pad@{name}={old}*{hold}")
@@ -321,5 +323,17 @@ mod tests {
         v[3] = 0.0;
         v[16] = 0.0;
         assert_eq!(r.pad(&v, 600), ["100:pad@A*500", "100:pad@LX=0.5*500"]);
+    }
+
+    #[test]
+    fn triggers_analog() {
+        let mut r = Recorder::default();
+        let mut v = [0.0; PAD_CONTROLS];
+        v[0] = 0.4;
+        assert!(r.pad(&v, 100).is_empty());
+        v[0] = 1.0;
+        assert_eq!(r.pad(&v, 300), ["100:pad@RT=0.4*200"]);
+        v[0] = 0.0;
+        assert_eq!(r.pad(&v, 500), ["300:pad@RT*200"]);
     }
 }
