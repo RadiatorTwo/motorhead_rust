@@ -42,12 +42,17 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::MENU_STEP, crate::controls::menu_step),
         (crate::controls::FIND_FILES, crate::controls::find_files),
     ];
-    let v10 = recomp::ver::name() == V10_NAME;
-    table
+    let v10 = v10();
+    let mut all: Vec<(u32, Hook)> = table
         .iter()
         .filter(|(a, _)| !v10 || V10.contains(a))
         .map(|&(a, h)| (a.at(), h))
-        .collect()
+        .collect();
+    if v10 {
+        // the 1.0 version's own (its addresses)
+        all.push((crate::sound::DUE, crate::sound::due));
+    }
+    all
 }
 
 /// The version 1.0 (April 1998) and the hooks checked there: its code is earlier, most

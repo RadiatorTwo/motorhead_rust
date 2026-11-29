@@ -21,7 +21,9 @@ link order, many changed, some new or gone.
   frames (race frame 45a210, clock 48a78c, race draw 45c7c4: 60 Hz logic, pictures between,
   cars and camera interpolated: players 0x2ab4 apart, statics per version), pad (control
   value 426970, joystick poll 41fb88: analog steering, bindings, the race's menu, the menus'
-  D-pad). 1.0 has no force feedback (no rumble there). Its control codes: joystick buttons
+  D-pad). 1.0 has no force feedback (no rumble there). Sound (`sound.rs`): 1.0 mixes into the primary buffer
+  from a timer, a block ahead; kept two ahead and started again when the play cursor passed
+  them (the race's sound was broken). Its control codes: joystick buttons
   bits 0x10000.. (the later 0x100000..), 0x400 joystick, 0x200 key as before.
 - 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
   (`wide.rs` checks +0x298) and blur off there until ported.

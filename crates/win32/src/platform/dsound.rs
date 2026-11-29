@@ -469,7 +469,7 @@ fn ds_query_interface(c: &mut Cpu) -> u32 {
 /// SetCooperativeLevel's last level was DSSCL_WRITEPRIMARY.
 static WRITE_PRIMARY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The size of a primary buffer the game writes (a sound card's: 64 KB).
-const PRIMARY_BYTES: u32 = 0x1_0000;
+pub const PRIMARY_BYTES: u32 = 0x1_0000;
 
 fn ds_set_cooperative_level(c: &mut Cpu) -> u32 {
     WRITE_PRIMARY.store(arg(c, 2) == 4, std::sync::atomic::Ordering::Relaxed);

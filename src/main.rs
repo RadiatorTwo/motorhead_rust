@@ -20,6 +20,7 @@ mod project;
 mod fpu;
 mod polygons;
 mod graphics;
+mod sound;
 
 use recomp::smc::SmcSpec;
 use recomp::ver::Version;
