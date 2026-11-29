@@ -1641,12 +1641,12 @@ mod tests {
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
         // pad 1 (pad 0 for nothing else in the tests)
-        let mut v = road(1, 0.0, at(0));
+        road(1, 0.0, at(0));
         // speeding up: a step every 0.16 s, felt as the share
         for k in 1..=14 {
             let level = 0.013 * k as f32;
             for f in 0..10 {
-                v = road(1, level, at(160 * k + 16 * f));
+                let v = road(1, level, at(160 * k + 16 * f));
                 assert!(v <= 0.25 * level + 0.001, "{k} {v}");
             }
         }
