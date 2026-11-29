@@ -19,13 +19,16 @@ link order, many changed, some new or gone.
 - Done: menu, videos, CD music, sounds, a race with Glide. Hooks: font, sprites, graphics
   (renderers, Glide modes and open, renderer changed, sprintf), project (checked: 0 differ),
   frames (race frame 45a210, clock 48a78c, race draw 45c7c4: 60 Hz logic, pictures between,
-  cars and camera interpolated: players 0x2ab4 apart, statics per version).
+  cars and camera interpolated: players 0x2ab4 apart, statics per version), pad (control
+  value 426970, joystick poll 41fb88: analog steering, bindings, the race's menu, the menus'
+  D-pad). 1.0 has no force feedback (no rumble there). Its control codes: joystick buttons
+  bits 0x10000.. (the later 0x100000..), 0x400 joystick, 0x200 key as before.
 - 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
   (`wide.rs` checks +0x298) and blur off there until ported.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
-  mouse poll (graphics::sync, music again), pad (control value, ff start, joystick poll),
-  controls (key name, menu step, find files, options screen), wide (camera make, scene),
+  mouse poll (graphics::sync, music again), controls (key name, menu step, find files,
+  the options screen and its assignment state: `assigning()` false on 1.0), wide (camera make, scene),
   blur, lights visible, polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
 - Without them on 1.0: keyboard and the game's joystick only, 4:3.

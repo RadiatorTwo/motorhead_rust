@@ -67,6 +67,8 @@ const V10: &[Us] = &[
     crate::frames::RACE_FRAME,
     crate::frames::CLOCK_ADVANCE,
     crate::frames::RACE_DRAW,
+    crate::pad::CONTROL_VALUE,
+    crate::controls::JOY_POLL,
 ];
 
 /// Is the version that runs the 1.0 one?

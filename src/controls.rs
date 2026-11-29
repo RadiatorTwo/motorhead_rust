@@ -59,7 +59,7 @@ const BACK: u32 = 8;
 pub fn joy_poll(c: &mut Cpu) {
     call_original(c, JOY_POLL.at());
     let m = mem();
-    if m.rd32(ASSIGNING.at()) != 0 {
+    if assigning() {
         for code in NOT_KEYBOARD..=0xff {
             let a = KEYS.at() + code as u32;
             m.wr8(a, m.rd8(a) & !0x80);
@@ -157,7 +157,7 @@ pub fn key_name(c: &mut Cpu) {
 /// Enter in the menus.
 pub fn pad_start() -> win32::PadStart {
     let m = mem();
-    if crate::frames::in_race() || m.rd32(ASSIGNING.at()) != 0 {
+    if crate::frames::in_race() || assigning() {
         win32::PadStart::Nothing
     } else if m.rd32(MENU_PAD.at()) == 1 {
         win32::PadStart::Enter
@@ -169,6 +169,11 @@ pub fn pad_start() -> win32::PadStart {
 
 /// The control options' assignment: its state, 0 while none runs.
 const ASSIGNING: Us = Us(0x7ddbfc);
+
+/// The control options assign a key now (not known in the 1.0 version yet: never).
+fn assigning() -> bool {
+    !crate::hooks::v10() && mem().rd32(ASSIGNING.at()) != 0
+}
 
 /// The options screens' step for a held arrow (graphics, sound, controls, personal: their
 /// sliders move by it each frame while Left or Right is held): the frame's ms times 0.07

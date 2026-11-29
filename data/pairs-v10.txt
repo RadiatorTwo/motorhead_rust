@@ -10,3 +10,11 @@
 7499a9 71461d   # the players' car objects
 73ae14 705bac   # the music's volume
 73ae18 705bb0   # the race's music again (never written)
+43bd60 426970   # Control_Value
+43433c 41fb88   # Joystick_Poll
+73ad18 705ac8 60   # the layout's task codes (24 dwords)
+737e74 702d4c   # the joystick works the menus
+51c3d4 4e71fc 100  # the key array
+520cd8 4ebc3c   # the race's menu open
+739f30 704dfc   # out-car view on
+739f34 704e00   # cinematic view on

@@ -151,8 +151,9 @@ pub fn run(a: &[String]) {
         }
     }
     let exact = todo.len();
-    // pairs checked by hand ("<reference> <other>", hexadecimal): functions, else addresses
-    let hand: Vec<(u32, u32)> = a
+    // pairs checked by hand ("<reference> <other> [<length>]", hexadecimal): functions, else
+    // addresses (with a length: that many bytes from there, an array)
+    let hand: Vec<(u32, u32, u32)> = a
         .windows(2)
         .find(|w| w[0] == "--pairs")
         .map(|w| {
@@ -162,14 +163,16 @@ pub fn run(a: &[String]) {
                 .map(|l| l.split('#').next().unwrap().trim())
                 .filter(|l| !l.is_empty())
                 .map(|l| {
-                    let mut w = l.split_whitespace();
-                    let mut h = || u32::from_str_radix(w.next().expect("pairs: two addresses"), 16).expect("pairs");
-                    (h(), h())
+                    let w: Vec<u32> = l
+                        .split_whitespace()
+                        .map(|x| u32::from_str_radix(x, 16).expect("pairs"))
+                        .collect();
+                    (w[0], w[1], w.get(2).copied().unwrap_or(1))
                 })
                 .collect()
         })
         .unwrap_or_default();
-    for &(p, q) in &hand {
+    for &(p, q, _) in &hand {
         if let (Some(&k), Some(&j)) = (idx_u.get(&p), idx_o.get(&q)) {
             if let Some(old) = pair[k] {
                 taken[old] = false;
@@ -346,11 +349,12 @@ pub fn run(a: &[String]) {
     eprintln!("{} data addresses ({conflict} with more than one delta)", data.len());
 
     // the pairs by hand win (an address only: its own line, the run after it unchanged)
-    for &(p, q) in &hand {
+    for &(p, q, n) in &hand {
         if !idx_u.contains_key(&p) {
-            let before = runs.range(..=p).next_back().map_or(None, |e| *e.1);
+            let before = runs.range(..=p + n).next_back().map_or(None, |e| *e.1);
+            runs.retain(|&x, _| !(p..p + n).contains(&x));
             runs.insert(p, Some(q as i64 - p as i64));
-            runs.entry(p + 1).or_insert(before);
+            runs.entry(p + n).or_insert(before);
         }
     }
 
