@@ -120,7 +120,8 @@ impl Voice {
     /// Mix into interleaved stereo frames at `out_rate`, advancing the position.
     fn mix(&mut self, out: &mut [[f32; 2]], out_rate: u32) {
         let frames = self.frames();
-        if !self.playing || self.primary || frames == 0 {
+        // the primary buffer is heard only when the game writes it (DSSCL_WRITEPRIMARY)
+        if !self.playing || self.data == 0 || frames == 0 {
             return;
         }
         let gain = 10f32.powf(self.volume.clamp(-10000, 0) as f32 / 2000.0);
@@ -465,6 +466,16 @@ fn ds_query_interface(c: &mut Cpu) -> u32 {
     E_NOINTERFACE
 }
 
+/// SetCooperativeLevel's last level was DSSCL_WRITEPRIMARY.
+static WRITE_PRIMARY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The size of a primary buffer the game writes (a sound card's: 64 KB).
+const PRIMARY_BYTES: u32 = 0x1_0000;
+
+fn ds_set_cooperative_level(c: &mut Cpu) -> u32 {
+    WRITE_PRIMARY.store(arg(c, 2) == 4, std::sync::atomic::Ordering::Relaxed);
+    OK
+}
+
 fn ds_create_sound_buffer(c: &mut Cpu) -> u32 {
     let (desc, out) = (arg(c, 1), arg(c, 2));
     let m = mem();
@@ -482,8 +493,16 @@ fn ds_create_sound_buffer(c: &mut Cpu) -> u32 {
     if !primary && (bytes == 0 || wfx == 0) {
         return DSERR_INVALIDPARAM;
     }
-    let data = if primary { 0 } else { alloc(bytes) };
-    if !primary && fmt.bits == 8 {
+    // with DSSCL_WRITEPRIMARY the game mixes itself into the primary buffer (Motorhead 1.0):
+    // it gets memory, played like a looping secondary buffer
+    let write_primary = primary && WRITE_PRIMARY.load(std::sync::atomic::Ordering::Relaxed);
+    let bytes = if write_primary { PRIMARY_BYTES } else { bytes };
+    let data = if primary && !write_primary {
+        0
+    } else {
+        alloc(bytes)
+    };
+    if data != 0 && fmt.bits == 8 {
         m.slice(data, bytes as usize).fill(0x80);
     }
     let obj = com_new(BUFFER, 0);
@@ -559,7 +578,7 @@ static DSOUND: &[Import] = &[
         3,
         ds_duplicate_sound_buffer,
     ),
-    ("IDirectSound::SetCooperativeLevel", 3, ok),
+    ("IDirectSound::SetCooperativeLevel", 3, ds_set_cooperative_level),
     ("IDirectSound::Compact", 1, ok),
     ("IDirectSound::GetSpeakerConfig", 2, ds_get_speaker_config),
     ("IDirectSound::SetSpeakerConfig", 2, ok),
@@ -754,6 +773,11 @@ fn b_set_format(c: &mut Cpu) -> u32 {
     with_voice(c, |v, _| {
         if v.primary && p != 0 {
             v.fmt = Format::read(p);
+            if v.data != 0 {
+                let fill = if v.fmt.bits == 8 { 0x80 } else { 0 };
+                mem().slice(v.data, v.bytes as usize).fill(fill);
+                v.pos = 0.0;
+            }
         }
         OK
     })

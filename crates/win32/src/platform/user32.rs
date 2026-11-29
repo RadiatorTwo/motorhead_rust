@@ -1438,6 +1438,16 @@ fn char_upper(c: &mut Cpu) -> u32 {
     }
 }
 
+/// CharUpperBuffA(string, length): that many characters in place.
+fn char_upper_buff(c: &mut Cpu) -> u32 {
+    let (p, n) = (arg(c, 0), arg(c, 1));
+    let m = mem();
+    for a in p..p + n {
+        m.wr8(a, m.rd8(a).to_ascii_uppercase());
+    }
+    n
+}
+
 fn read_rect(p: u32) -> [i32; 4] {
     std::array::from_fn(|k| mem().rd32(p + 4 * k as u32) as i32)
 }
@@ -1616,6 +1626,7 @@ pub const IMPORTS: &[Import] = &[
     ("wvsprintfA", 3, wvsprintf),
     ("CharNextA", 1, char_next),
     ("CharUpperA", 1, char_upper),
+    ("CharUpperBuffA", 2, char_upper_buff),
     ("CopyRect", 2, copy_rect),
     ("SetRectEmpty", 1, set_rect_empty),
     ("IsRectEmpty", 1, is_rect_empty),

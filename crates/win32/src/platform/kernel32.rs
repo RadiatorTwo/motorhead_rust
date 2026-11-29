@@ -638,6 +638,26 @@ fn get_module_file_name(c: &mut Cpu) -> u32 {
     put_cstr(buf, &path, n)
 }
 
+/// GetModuleFileNameW: the same as UTF-16 (Motorhead 1.0's runtime asks for it).
+fn get_module_file_name_w(c: &mut Cpu) -> u32 {
+    let (h, buf, n) = (arg(c, 0), arg(c, 1), arg(c, 2));
+    let path = match module::module_at(h) {
+        Some(m) => m.guest_path(),
+        None => exe_path(),
+    };
+    if n == 0 {
+        return 0;
+    }
+    let w: Vec<u16> = path.encode_utf16().collect();
+    let k = w.len().min(n as usize - 1);
+    let m = mem();
+    for (i, &u) in w[..k].iter().enumerate() {
+        m.wr16(buf + 2 * i as u32, u);
+    }
+    m.wr16(buf + 2 * k as u32, 0);
+    k as u32
+}
+
 fn get_environment_strings(_: &mut Cpu) -> u32 {
     alloc(4) // empty block: two NULs (also as UTF-16)
 }
@@ -1040,6 +1060,31 @@ fn virtual_alloc(c: &mut Cpu) -> u32 {
     // Windows' allocation granularity: Nuclear Strike's memory manager (SSMemAllocAlign)
     // corrupted its free list when a heap did not start 64 KB aligned
     alloc_aligned(n, 0x10000)
+}
+
+/// VirtualQuery(address, MEMORY_BASIC_INFORMATION*, size): the stack as one committed region
+/// from STACK_LO (Watcom's runtime finds the stack's end this way), anything else as its own
+/// committed read-write page.
+fn virtual_query(c: &mut Cpu) -> u32 {
+    let (a, p, n) = (arg(c, 0), arg(c, 1), arg(c, 2));
+    if n < 28 {
+        return 0;
+    }
+    let page = a & !0xfff;
+    let (alloc_base, size) = if (super::STACK_LO..super::STACK_HI).contains(&a) {
+        (super::STACK_LO, super::STACK_HI - page)
+    } else {
+        (page, 0x1000)
+    };
+    let m = mem();
+    // BaseAddress, AllocationBase, AllocationProtect, RegionSize, State, Protect, Type
+    for (k, v) in [page, alloc_base, 4, size, 0x1000, 4, 0x2_0000]
+        .into_iter()
+        .enumerate()
+    {
+        m.wr32(p + 4 * k as u32, v);
+    }
+    28
 }
 
 fn virtual_free(c: &mut Cpu) -> u32 {
@@ -2132,6 +2177,7 @@ pub const IMPORTS: &[Import] = &[
     ("GetStartupInfoA", 1, get_startup_info),
     ("GetModuleHandleA", 1, get_module_handle),
     ("GetModuleFileNameA", 3, get_module_file_name),
+    ("GetModuleFileNameW", 3, get_module_file_name_w),
     ("GetEnvironmentStrings", 0, get_environment_strings),
     ("GetEnvironmentStringsW", 0, get_environment_strings),
     ("FreeEnvironmentStringsA", 1, ret1),
@@ -2186,6 +2232,7 @@ pub const IMPORTS: &[Import] = &[
     ("HeapReAlloc", 4, heap_realloc),
     ("HeapSize", 3, heap_size),
     ("VirtualAlloc", 4, virtual_alloc),
+    ("VirtualQuery", 3, virtual_query),
     ("VirtualFree", 3, virtual_free),
     ("VirtualProtect", 4, virtual_protect),
     ("GlobalAlloc", 2, global_alloc),

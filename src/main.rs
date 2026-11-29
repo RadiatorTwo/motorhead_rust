@@ -28,12 +28,22 @@ use win32::{Game, Identity};
 
 /// The versions of the game's EXE this port knows; the first is the reference version: every
 /// address in this crate (hooks, symbols.txt) is one of its addresses (`Us(0x...)`).
-static VERSIONS: [Version; 1] = [Version {
-    // motor.exe from the Motorhead CD (Digital Illusions CE / Gremlin, 1998), Watcom C
-    sha256: "c27411fd7305f757f01171ad7227d05219cbec5073a87b23849019ca854d7a1c",
-    name: "EU",
-    map: None,
-}];
+static VERSIONS: [Version; 2] = [
+    Version {
+        // motor.exe from the Motorhead CD (Digital Illusions CE / Gremlin), built January
+        // 1999 (the later CDs, the USA one too), Watcom C
+        sha256: "c27411fd7305f757f01171ad7227d05219cbec5073a87b23849019ca854d7a1c",
+        name: "EU",
+        map: None,
+    },
+    Version {
+        // the first European CD's (ReadMe V1.0), built April 1998: earlier code, functions
+        // changed (map from `rtools vermatch`); only the hooks in `hooks::V10` run there
+        sha256: "9dd3038637b95c08ba6f5a9099e9689b308c4c45493ac26f92c36a32d481e173",
+        name: "1.0",
+        map: Some(include_str!("../data/map-v10.txt")),
+    },
+];
 
 static ID: Identity = Identity {
     title: "Motorhead",

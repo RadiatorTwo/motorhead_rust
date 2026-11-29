@@ -42,8 +42,29 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::MENU_STEP, crate::controls::menu_step),
         (crate::controls::FIND_FILES, crate::controls::find_files),
     ];
-    table.iter().map(|&(a, h)| (a.at(), h)).collect()
+    let v10 = recomp::ver::name() == V10_NAME;
+    table
+        .iter()
+        .filter(|(a, _)| !v10 || V10.contains(a))
+        .map(|&(a, h)| (a.at(), h))
+        .collect()
 }
+
+/// The version 1.0 (April 1998) and the hooks checked there: its code is earlier, most
+/// hooked functions differ (the others wait until they are ported to it).
+const V10_NAME: &str = "1.0";
+const V10: &[Us] = &[
+    crate::font::FONT_DRAW,
+    crate::sprites::DRAW_CLIPPED,
+    crate::sprites::DRAW_STEP,
+    crate::sprites::DRAW_LIST,
+    crate::graphics::RENDERERS,
+    crate::graphics::GLIDE_MODES,
+    crate::graphics::GLIDE_OPEN,
+    crate::graphics::RENDERER_CHANGED,
+    crate::graphics::SPRINTF,
+    crate::project::PROJECT_POINT,
+];
 
 /// The mouse's DirectInput poll (movement into [0x51c56c], [0x51c570]), from the cursor's
 /// update 0x4c1738: once a frame in the menus.

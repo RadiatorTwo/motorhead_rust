@@ -1,6 +1,31 @@
 # PLAN — Motorhead
 
-## Now (2026-11-28): frame rate (issue #1)
+## Now (2026-11-29): version 1.0 (the first European CD)
+
+The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
+SHA-256 9dd30386...d481e173; sections AUTO/DGROUP/.bss at 0x401000/0x4a4000/0x4db000) and
+fewer files (8 tracks, no a3dapi.dll, no phong/ref .iff). The later CDs (USA too) have the
+reference EXE. Its code is the same sources nine months earlier: functions mostly in the same
+link order, many changed, some new or gone.
+
+- `rtools vermatch` (new) makes the map function by function: equal unique functions, then
+  what their aligned instructions use (calls, data), then the gaps between pairs in link
+  order by similarity. `data/map-v10.txt`, version "1.0" in `main.rs`. Run with
+  `--seeds` = every `Us(0x...)` of src: it reports each one as same / changed / not found.
+- Only the hooks in `hooks::V10` run on 1.0; each one checked against the 1.0 code first.
+- Done: menu, videos, CD music, a race with Glide. Hooks: font, sprites, graphics (renderers,
+  Glide modes and open, renderer changed, sprintf), project (checked: 0 differ).
+- Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
+- Open, one by one (1.0 address from `vermatch`, check the code before enabling):
+  mouse poll (graphics::sync, music again), frames (race frame 474a10, clock 4bab5c, race
+  draw 4775d8: not found, look by hand), pad (control value, ff start, joystick poll),
+  controls (key name, menu step, find files, options screen), wide (camera make, scene),
+  blur, lights visible, polygons (changed: render, light normal/shade, clip near), path
+  nearest, pow10 table (not in 1.0's runtime?).
+- Without them on 1.0: the game's own timing (no 60 Hz logic, no interpolation), keyboard
+  and the game's joystick only, 4:3.
+
+## Before (2026-11-28): frame rate (issue #1)
 
 Next, in this order:
 1. 0x456d4c's remaining ways in Rust (`src/polygons.rs`, see the entry below): a textured
