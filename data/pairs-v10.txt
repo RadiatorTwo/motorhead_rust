@@ -1,0 +1,12 @@
+# Pairs checked by hand for the 1.0 version's map (rtools vermatch --pairs): reference
+# address, 1.0 address. Functions, then data. Addresses only.
+474a10 45a210   # Race_Frame
+4775d8 45c7c4   # Race_Draw
+4bab5c 48a78c   # Clock_Advance
+4babac 48a7fc   # the clock in ms
+7e9f9c 758010   # the clock (double)
+739f7c 704e48   # the race's time step
+739f80 704e50   # the camera
+7499a9 71461d   # the players' car objects
+73ae14 705bac   # the music's volume
+73ae18 705bb0   # the race's music again (never written)

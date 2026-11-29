@@ -151,6 +151,37 @@ pub fn run(a: &[String]) {
         }
     }
     let exact = todo.len();
+    // pairs checked by hand ("<reference> <other>", hexadecimal): functions, else addresses
+    let hand: Vec<(u32, u32)> = a
+        .windows(2)
+        .find(|w| w[0] == "--pairs")
+        .map(|w| {
+            std::fs::read_to_string(&w[1])
+                .expect("pairs")
+                .lines()
+                .map(|l| l.split('#').next().unwrap().trim())
+                .filter(|l| !l.is_empty())
+                .map(|l| {
+                    let mut w = l.split_whitespace();
+                    let mut h = || u32::from_str_radix(w.next().expect("pairs: two addresses"), 16).expect("pairs");
+                    (h(), h())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for &(p, q) in &hand {
+        if let (Some(&k), Some(&j)) = (idx_u.get(&p), idx_o.get(&q)) {
+            if let Some(old) = pair[k] {
+                taken[old] = false;
+            }
+            for x in pair.iter_mut().filter(|x| **x == Some(j)) {
+                *x = None;
+            }
+            pair[k] = Some(j);
+            taken[j] = true;
+            todo.push(k);
+        }
+    }
 
     // propagate: what aligned instructions use; then the gaps between pairs in link order
     let mut code: BTreeMap<u32, i64> = BTreeMap::new();
@@ -288,8 +319,14 @@ pub fn run(a: &[String]) {
             runs.insert(f.lo, None);
             continue;
         }
-        let mut last = None;
+        // a function's start is the other's start, whatever its first instructions align with
+        let start = fo[pair[k].unwrap()].lo as i64 - f.lo as i64;
+        runs.insert(f.lo, Some(start));
+        let mut last = Some(start);
         for i in &f.ins {
+            if i.ip == f.lo {
+                continue;
+            }
             if let Some(&d) = code.get(&i.ip) {
                 if last != Some(d) {
                     runs.insert(i.ip, Some(d));
@@ -307,6 +344,15 @@ pub fn run(a: &[String]) {
         runs.insert(p, Some(d));
     }
     eprintln!("{} data addresses ({conflict} with more than one delta)", data.len());
+
+    // the pairs by hand win (an address only: its own line, the run after it unchanged)
+    for &(p, q) in &hand {
+        if !idx_u.contains_key(&p) {
+            let before = runs.range(..=p).next_back().map_or(None, |e| *e.1);
+            runs.insert(p, Some(q as i64 - p as i64));
+            runs.entry(p + 1).or_insert(before);
+        }
+    }
 
     // the seeds (the port's addresses): where they are
     for &s in &seeds {

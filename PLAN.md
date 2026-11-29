@@ -11,19 +11,24 @@ link order, many changed, some new or gone.
 - `rtools vermatch` (new) makes the map function by function: equal unique functions, then
   what their aligned instructions use (calls, data), then the gaps between pairs in link
   order by similarity. `data/map-v10.txt`, version "1.0" in `main.rs`. Run with
-  `--seeds` = every `Us(0x...)` of src: it reports each one as same / changed / not found.
+  `--seeds` = every `Us(0x...)` of src: it reports each one as same / changed / not found;
+  `--pairs data/pairs-v10.txt`: pairs found by hand (functions, data), they win. Data
+  addresses from the votes can be a field off (the music's flags were 4 bytes off): check
+  each one used and put it into pairs-v10.txt.
 - Only the hooks in `hooks::V10` run on 1.0; each one checked against the 1.0 code first.
-- Done: menu, videos, CD music, a race with Glide. Hooks: font, sprites, graphics (renderers,
-  Glide modes and open, renderer changed, sprintf), project (checked: 0 differ).
+- Done: menu, videos, CD music, sounds, a race with Glide. Hooks: font, sprites, graphics
+  (renderers, Glide modes and open, renderer changed, sprintf), project (checked: 0 differ),
+  frames (race frame 45a210, clock 48a78c, race draw 45c7c4: 60 Hz logic, pictures between,
+  cars and camera interpolated: players 0x2ab4 apart, statics per version).
+- 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
+  (`wide.rs` checks +0x298) and blur off there until ported.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
-  mouse poll (graphics::sync, music again), frames (race frame 474a10, clock 4bab5c, race
-  draw 4775d8: not found, look by hand), pad (control value, ff start, joystick poll),
+  mouse poll (graphics::sync, music again), pad (control value, ff start, joystick poll),
   controls (key name, menu step, find files, options screen), wide (camera make, scene),
   blur, lights visible, polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
-- Without them on 1.0: the game's own timing (no 60 Hz logic, no interpolation), keyboard
-  and the game's joystick only, 4:3.
+- Without them on 1.0: keyboard and the game's joystick only, 4:3.
 
 ## Before (2026-11-28): frame rate (issue #1)
 

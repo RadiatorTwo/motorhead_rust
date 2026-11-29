@@ -31,7 +31,8 @@ static KEPT: Mutex<Option<Instant>> = Mutex::new(None);
 /// grConstantColorValue: at the blur's, the last logic frame's picture is put back to draw
 /// over. The value stays the game's.
 pub fn constant_color(value: u32, from: u32) -> u32 {
-    if BLUR_SET.iter().any(|a| a.at() == from) {
+    // (not found in the 1.0 version yet)
+    if !crate::hooks::v10() && BLUR_SET.iter().any(|a| a.at() == from) {
         BLURRED.store(true, Ordering::Relaxed);
         if KEPT.lock().unwrap().is_some_and(|t| t.elapsed() < STALE) {
             glide::restore_picture();

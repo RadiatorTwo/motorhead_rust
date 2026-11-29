@@ -52,7 +52,26 @@ const DEFAULT_FPS: f64 = 60.0;
 const MAX_FPS: f64 = 240.0;
 
 /// The game's static data (DGROUP and .bss: no memory between them), put back after each
-/// picture.
+/// picture; `STATICS_V10` the 1.0 version's.
+static STATICS_V10: [Statics; 2] = [
+    Statics {
+        range: (0x4a4000, 0x4da800),
+        left: &[],
+    },
+    Statics {
+        range: (0x4db000, 0x77c000),
+        left: &[],
+    },
+];
+
+fn statics() -> &'static [Statics; 2] {
+    if crate::hooks::v10() {
+        &STATICS_V10
+    } else {
+        &STATICS
+    }
+}
+
 static STATICS: [Statics; 2] = [
     Statics {
         range: (0x4d0000, 0x507c00),
@@ -177,13 +196,13 @@ pub static FRAME_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64
 
 fn picture_inner(c: &mut Cpu) {
     let regs = tween::save(c);
-    let saved = STATICS.each_ref().map(Statics::save);
+    let saved = statics().each_ref().map(Statics::save);
     PICTURE.store(true, Ordering::Relaxed);
     hold_turn(true);
     guest_call(c, RACE_DRAW.at(), &[]);
     hold_turn(false);
     PICTURE.store(false, Ordering::Relaxed);
-    for (s, v) in STATICS.iter().zip(saved) {
+    for (s, v) in statics().iter().zip(saved) {
         s.restore(v);
     }
     tween::restore(c, &regs);
@@ -374,7 +393,10 @@ fn dump(path: &str) {
     use std::io::Write;
     let m = mem();
     // DGROUP and .bss (not the gap between them)
-    let mut ranges = vec![(0x4d0000u32, 0x37c00u32), (0x510000, 0x2fce00)];
+    let mut ranges: Vec<(u32, u32)> = statics()
+        .iter()
+        .map(|s| (s.range.0, s.range.1 - s.range.0))
+        .collect();
     ranges.extend(win32::platform::heap_blocks());
     let mut out = Vec::new();
     for (a, n) in ranges {

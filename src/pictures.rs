@@ -4,23 +4,28 @@
 //! their places at that time for the drawing and put back after it, so the logic only ever sees
 //! its own values.
 //!
-//! - A car (`[CARS + i * PLAYER]`, 8 players): its rotation (3x3 floats) at +4, its place at
+//! - A car (`[CARS + i * player()]`, 8 players): its rotation (3x3 floats) at +4, its place at
 //!   +0x28 (0x49dad0 builds a matrix from them).
 //! - The camera (`CAMERA`, built by the logic from the followed car): rotation at +0x1c (the
 //!   car's matrix turned over by 0x419840), place at +0x40; the drawing turns it into the view
 //!   (0x419750, into 0x73a118). (+0 to +0x1c is its projection, `wide.rs`.)
 
+use recomp::ver::Us;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use win32::platform::mem;
 use win32::platform::tween::{Hist, from_quat, is_rotation, quat};
 
-/// The players' records: 8, 0x2c00 bytes apart; their car's object at +0 of each here.
-const CARS: u32 = 0x7499a9;
-const PLAYER: u32 = 0x2c00;
+/// The players' records: 8, `player()` bytes apart; their car's object at +0 of each here.
+const CARS: Us = Us(0x7499a9);
+
+/// The players' records' size (0x2ab4 in the 1.0 version).
+fn player() -> u32 {
+    if crate::hooks::v10() { 0x2ab4 } else { 0x2c00 }
+}
 const PLAYERS: u32 = 8;
 /// The camera.
-const CAMERA: u32 = 0x739f80;
+const CAMERA: Us = Us(0x739f80);
 
 /// Something that moves: where its rotation and its place are.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,11 +52,11 @@ static HIST: Mutex<Option<HashMap<Mover, Hist<Pose>>>> = Mutex::new(None);
 fn movers() -> Vec<Mover> {
     let m = mem();
     let mut v = vec![Mover {
-        rot: CAMERA + 0x1c,
-        at: CAMERA + 0x40,
+        rot: CAMERA.at() + 0x1c,
+        at: CAMERA.at() + 0x40,
     }];
     for i in 0..PLAYERS {
-        let car = m.rd32(CARS + i * PLAYER);
+        let car = m.rd32(CARS.at() + i * player());
         if car != 0 {
             v.push(Mover {
                 rot: car + 4,

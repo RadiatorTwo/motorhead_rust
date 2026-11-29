@@ -64,7 +64,15 @@ const V10: &[Us] = &[
     crate::graphics::RENDERER_CHANGED,
     crate::graphics::SPRINTF,
     crate::project::PROJECT_POINT,
+    crate::frames::RACE_FRAME,
+    crate::frames::CLOCK_ADVANCE,
+    crate::frames::RACE_DRAW,
 ];
+
+/// Is the version that runs the 1.0 one?
+pub fn v10() -> bool {
+    recomp::ver::name() == V10_NAME
+}
 
 /// The mouse's DirectInput poll (movement into [0x51c56c], [0x51c570]), from the cursor's
 /// update 0x4c1738: once a frame in the menus.
