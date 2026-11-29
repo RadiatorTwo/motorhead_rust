@@ -44,7 +44,7 @@ const FORCE_FEEDBACK: Us = Us(0x73ad14);
 /// Force feedback whatever the layout (the pad's rumble, `dinput`; off by the Gamepad page's
 /// `FORCE_FEEDBACK_ON`).
 pub fn ff_start(c: &mut Cpu) {
-    dinput::set_rumble(FORCE_FEEDBACK_ON.get());
+    rumble_settings();
     mem().wr32(FORCE_FEEDBACK.at(), 1);
     c.r[EAX] = 1;
     call_original(c, FF_START.at());
@@ -52,6 +52,26 @@ pub fn ff_start(c: &mut Cpu) {
 
 /// The Gamepad page's force feedback switch (REG_DWORD `ForceFeedback`).
 static FORCE_FEEDBACK_ON: Setting = Setting::new("ForceFeedback", "FORCE_FEEDBACK", true);
+
+/// The Gamepad page's road rumble (REG_DWORD `RoadRumble`, an index in `ROAD_RUMBLE`; the
+/// game shakes the small motor with the speed all the time): how much of it is felt beyond
+/// its rises (kerbs, grass, a spinning start: always all).
+const ROAD_RUMBLE: [(&str, f32); 4] =
+    [("Off", 0.0), ("Light", 0.25), ("Medium", 0.5), ("Full", 1.0)];
+const ROAD_RUMBLE_DEFAULT: usize = 1;
+
+fn road_rumble() -> usize {
+    advapi32::value("", "RoadRumble")
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?) as usize))
+        .filter(|&k| k < ROAD_RUMBLE.len())
+        .unwrap_or(ROAD_RUMBLE_DEFAULT)
+}
+
+/// The rumble's settings into the pad (`dinput`).
+fn rumble_settings() {
+    dinput::set_rumble(FORCE_FEEDBACK_ON.get());
+    dinput::set_road_rumble(ROAD_RUMBLE[road_rumble()].1);
+}
 
 /// Our pad controls (`dinput::CONTROLS`; Start after the buttons, as the settings menu binds it).
 const RT: u32 = 0;
@@ -170,6 +190,15 @@ pub fn options() -> Vec<Row> {
             dinput::set_rumble(on);
         },
     );
+    let road = Row::choice(
+        "Road rumble",
+        "The small motor with the speed while driving (bumps always)",
+        || (ROAD_RUMBLE.iter().map(|r| r.0.into()).collect(), road_rumble()),
+        |k| {
+            advapi32::set_value("", "RoadRumble", 4, &(k as u32).to_le_bytes());
+            rumble_settings();
+        },
+    );
     (0..BINDS.len())
         .map(|k| {
             Row::bind(
@@ -198,7 +227,7 @@ pub fn options() -> Vec<Row> {
                 move || set_bound(k, 0),
             )
         })
-        .chain(std::iter::once(ff))
+        .chain([ff, road])
         .collect()
 }
 

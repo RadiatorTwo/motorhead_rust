@@ -91,6 +91,16 @@ Next, in this order:
      user: needed now that the Joystick layout is gone): kit `dinput::set_rumble` (motors
      silent at once, also mid-race), set at each race's start (`pad::ff_start`) and by the row.
      Kit: also into recomp_kit.
+     Road rumble (the user: rumbles all the time while driving): measured flat out, the
+     triangle's magnitude grows with the speed (0.105 standing, 0.27 flat out: 18% beyond its
+     rest, set every 0.16 s), 0.8 on a spinning start; crashes 1.0, pushing a wall 0.45 (the
+     constant force). Kit `dinput::road`: a share of the periodic effect (`set_road_rumble`),
+     a bump (a rise over its steady part, following in 0.5 s, beyond 0.15) all; Gamepad page
+     "Road rumble" Off / Light (1/4, default) / Medium (1/2) / Full (REG_DWORD `RoadRumble`
+     0..3). First
+     try (every rise felt) was uneven (the user: sometimes on, sometimes not, straight on): the
+     speed's steps while speeding up and its dips to the rest and back (one step) counted as
+     rises. Test `road_steady_and_rises`; the user's pad by hand. Kit: also into recomp_kit.
 4. A new recording whose savestate loads (rec8's does not): bit-exact race logs again.
 5. The depth read's remaining wait (~5%), then the next hot functions (0x4bc2f8 Glide_Scene,
    0x455e40, 0x414b68).
