@@ -26,7 +26,11 @@ link order, many changed, some new or gone.
   them. The race's sound was silent after its start: the picture's buffer swap paced in
   `without_turn`, which gave the turn away inside `hold_turn`; the sound timer ran inside the
   picture and its lock ([0x757cc0]) was put back taken. `without_turn` keeps a held turn
-  (a kit fix: recomp_kit too, ask). Its control codes: joystick buttons
+  (a kit fix: recomp_kit too, ask).
+- 1.0's volume options set the Windows mixer: the speakers' sources wave out (its sounds) and
+  CD (its music), found by going through the speakers' lines. The mixer has both now (wave
+  volume: all DirectSound buffers). Its own mix (8 voices added into 16 bits) is quiet: the
+  primary buffer played 3x louder, peaks rounded off (`dsound::PRIMARY_GAIN`). Its control codes: joystick buttons
   bits 0x10000.. (the later 0x100000..), 0x400 joystick, 0x200 key as before.
 - 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
   (`wide.rs` checks +0x298) and blur off there until ported.
