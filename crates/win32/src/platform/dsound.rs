@@ -774,6 +774,12 @@ fn b_set_format(c: &mut Cpu) -> u32 {
         if v.primary && p != 0 {
             v.fmt = Format::read(p);
             if v.data != 0 {
+                log!(
+                    "dsound: the game writes the primary buffer: {} Hz, {} channels, {} bits",
+                    v.fmt.rate,
+                    v.fmt.channels,
+                    v.fmt.bits
+                );
                 let fill = if v.fmt.bits == 8 { 0x80 } else { 0 };
                 mem().slice(v.data, v.bytes as usize).fill(fill);
                 v.pos = 0.0;

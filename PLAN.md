@@ -23,7 +23,10 @@ link order, many changed, some new or gone.
   value 426970, joystick poll 41fb88: analog steering, bindings, the race's menu, the menus'
   D-pad). 1.0 has no force feedback (no rumble there). Sound (`sound.rs`): 1.0 mixes into the primary buffer
   from a timer, a block ahead; kept two ahead and started again when the play cursor passed
-  them (the race's sound was broken). Its control codes: joystick buttons
+  them. The race's sound was silent after its start: the picture's buffer swap paced in
+  `without_turn`, which gave the turn away inside `hold_turn`; the sound timer ran inside the
+  picture and its lock ([0x757cc0]) was put back taken. `without_turn` keeps a held turn
+  (a kit fix: recomp_kit too, ask). Its control codes: joystick buttons
   bits 0x10000.. (the later 0x100000..), 0x400 joystick, 0x200 key as before.
 - 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
   (`wide.rs` checks +0x298) and blur off there until ported.
