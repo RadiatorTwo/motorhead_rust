@@ -1,5 +1,6 @@
-//! The game's own input in its menus and its control options: the pad's buttons all
-//! assignable there (with their names), the pad works the menus, the mouse does not.
+//! The game's own input in its menus and its control options: its control options are the
+//! keyboard's only (the pad's bindings: the settings menu's Gamepad page, `pad.rs`), the pad
+//! works the menus, the mouse does not.
 //!
 //! Each frame the game's input mapper (`INPUT_MAP`, 0x46522c) turns the input into a "key"
 //! array of 256 codes (`KEYS`, 0x80 held): the keyboard's DirectInput codes, the joystick's
@@ -10,13 +11,14 @@
 //! menus) the mapper also makes the stick the arrow keys, button 1 Enter and button 2 Escape.
 //!
 //! Here, after the joystick's poll (`JOY_POLL`, the last read before the mapper; the keyboard's
-//! read before it fills the whole array): our pad buttons beyond the eighth (Back, R3, L3, the D-pad) are
-//! the game's unused codes `EXTRA` (named "UndefinedE2".. in its own table, so its layout
-//! files keep them), Start the code `START` ("UndefinedE1"); in the menus the D-pad is the arrow keys, Back Escape (Start is Enter, the
-//! kit's `pad_start`; sliders: `menu_step`). The assignment shows the pad's own names (`key_name`).
+//! read before it fills the whole array): in the menus the D-pad is the arrow keys, Back
+//! Escape (Start is Enter, the kit's `pad_start`; sliders: `menu_step`); the race's menu by the
+//! pad (`race_menu`). The control options offer the keyboard's layouts only (`find_files`),
+//! their assignment takes keys only, a code not the keyboard's shows as "-" (`key_name`).
 
 use recomp::rt::{Cpu, EAX, ESP, call_original};
 use recomp::ver::Us;
+use std::sync::atomic::{AtomicU32, Ordering};
 use win32::platform::mem;
 
 /// The game's joystick poll (DIJOYSTATE into [0x51c58c..]), at the input mapper's (0x46522c)
@@ -36,31 +38,34 @@ const OPTIONS_SCREEN: (Us, Us) = (Us(0x4863ec), Us(0x486a44));
 /// Where the game builds a key's name (32 bytes).
 const NAME_BUFFER: Us = Us(0x73807c);
 
-/// The game's codes for our pad buttons 8..14 (Back, R3, L3, D-pad up, down, left, right):
-/// unused in the game ("UndefinedE2".."UndefinedE8").
-const EXTRA: [u8; 7] = [0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8];
-/// The game's code for the pad's Start (unused in the game: "UndefinedE1").
-pub const START: u8 = 0xe1;
-/// The game's joystick button codes: our button n is 0xf2 - n (n < 8).
-const JOY_BUTTON_1: u8 = 0xf2;
+/// The game's unused codes 0xe1..0xe8 ("UndefinedE1".."UndefinedE8"): earlier versions of
+/// the port made them the pad's Start, Back, R3, L3 and D-pad (layouts may still hold them).
+pub const PAD_KEYS: std::ops::RangeInclusive<u8> = 0xe1..=0xe8;
+/// The first code that is not the keyboard's (the pad's, the joystick's and the mouse's after).
+const NOT_KEYBOARD: u8 = 0xe1;
 
 /// Keyboard codes the pad gives in the menus.
 const ESCAPE: u8 = 0x01;
+const ENTER: u8 = 0x1c;
+/// Our pad's A and B.
+const PAD_A: u32 = 3;
+const PAD_B: u32 = 2;
 const ARROWS: [u8; 4] = [0xc8, 0xd0, 0xcb, 0xcd];
 /// Our D-pad buttons (up, down, left, right) and Back.
 const DPAD: u32 = 11;
 const BACK: u32 = 8;
 
-/// Our pad buttons' names (`dinput::CONTROLS` order).
-const PAD_NAMES: [&str; 15] = [
-    "Pad RT", "Pad LT", "Pad B", "Pad A", "Pad X", "Pad Y", "Pad LB", "Pad RB", "Pad Back",
-    "Pad R3", "Pad L3", "Pad Up", "Pad Down", "Pad Left", "Pad Right",
-];
-
-/// The joystick's poll, then the pad's extra buttons put in the key array.
+/// The joystick's poll, then the pad in the menus; the assignment sees only keys.
 pub fn joy_poll(c: &mut Cpu) {
     call_original(c, JOY_POLL.at());
     let m = mem();
+    if m.rd32(ASSIGNING.at()) != 0 {
+        for code in NOT_KEYBOARD..=0xff {
+            let a = KEYS.at() + code as u32;
+            m.wr8(a, m.rd8(a) & !0x80);
+        }
+        return;
+    }
     let pad = win32::platform::dinput::current_pad(0);
     let buttons = pad.buttons();
     let held = |k: u32| buttons >> k & 1 != 0;
@@ -68,14 +73,6 @@ pub fn joy_poll(c: &mut Cpu) {
         let a = KEYS.at() + code as u32;
         m.wr8(a, m.rd8(a) | 0x80);
     };
-    for (k, &code) in (BACK..).zip(&EXTRA) {
-        if held(k) {
-            press(code);
-        }
-    }
-    if pad.start() {
-        press(START);
-    }
     if m.rd32(MENU_PAD.at()) == 1 && !crate::frames::in_race() {
         for (k, &code) in (DPAD..).zip(&ARROWS) {
             if held(k) {
@@ -86,55 +83,81 @@ pub fn joy_poll(c: &mut Cpu) {
             press(ESCAPE);
         }
     }
+    race_menu(&pad, press);
 }
 
-/// The pad's name for a game code (None: not the pad's).
-fn pad_name(code: u8) -> Option<&'static str> {
-    match code {
-        0xeb..=JOY_BUTTON_1 => Some(PAD_NAMES[(JOY_BUTTON_1 - code) as usize]),
-        0xe2..=0xe8 => Some(PAD_NAMES[8 + (code - 0xe2) as usize]),
-        START => Some("Pad Start"),
-        0xf3 => Some("Stick Left"),
-        0xf4 => Some("Stick Right"),
-        0xf5 => Some("Stick Up"),
-        0xf6 => Some("Stick Down"),
-        _ => None,
+/// The race's menu (Continue race, Restart race...): 1 while open (the game's menu task opens
+/// it, its Escape closes it).
+pub const RACE_MENU: Us = Us(0x520cd8);
+/// The pad's buttons held when the race's menu opened, not counted there until let go (bit 15:
+/// Start).
+static RACE_MENU_IGNORED: AtomicU32 = AtomicU32::new(0);
+/// How far the stick must go to be an arrow.
+const STICK_ARROW: f32 = 0.5;
+
+/// The race's menu by the pad as the game's other menus: the D-pad and the stick are the
+/// arrows, A Enter, B and Start Escape (close: on with the race). The game reads no joystick
+/// there.
+fn race_menu(pad: &win32::platform::dinput::Pad, press: impl Fn(u8)) {
+    let m = mem();
+    let open = crate::frames::in_race() && m.rd32(RACE_MENU.at()) != 0;
+    let held = pad.buttons() & 0x7fff | (pad.start() as u32) << 15;
+    if !open {
+        RACE_MENU_IGNORED.store(held, Ordering::Relaxed);
+        return;
+    }
+    let ignored = RACE_MENU_IGNORED.fetch_and(held, Ordering::Relaxed) & held;
+    // the game's own pad codes (its joystick's buttons 1 Enter there, axes, `PAD_KEYS`): none
+    for code in (NOT_KEYBOARD..=0xf8).filter(|&c| c != 0xe9 && c != 0xea) {
+        let a = KEYS.at() + code as u32;
+        m.wr8(a, m.rd8(a) & !0x80);
+    }
+    let on = |k: u32| (held & !ignored) >> k & 1 != 0;
+    // (y down)
+    let stick = [
+        pad.stick[1] < -STICK_ARROW,
+        pad.stick[1] > STICK_ARROW,
+        pad.stick[0] < -STICK_ARROW,
+        pad.stick[0] > STICK_ARROW,
+    ];
+    for (k, &code) in ARROWS.iter().enumerate() {
+        if on(DPAD + k as u32) || stick[k] {
+            press(code);
+        }
+    }
+    if on(PAD_A) {
+        press(ENTER);
+    }
+    if on(PAD_B) || on(15) {
+        press(ESCAPE);
     }
 }
 
-/// A code's name: on the control options' screen the pad's own (the layout files keep the
-/// game's).
+/// A code's name: on the control options' screen "-" for a code not the keyboard's (the pad's
+/// bindings are on the settings menu's Gamepad page).
 pub fn key_name(c: &mut Cpu) {
     let m = mem();
     let from = m.rd32(c.r[ESP]);
     let code = c.r[EAX] as u8;
     let shown = (OPTIONS_SCREEN.0.at()..OPTIONS_SCREEN.1.at()).contains(&from);
-    match pad_name(code).filter(|_| shown) {
-        Some(name) => {
-            let b = NAME_BUFFER.at();
-            for (k, &ch) in name.as_bytes().iter().chain(&[0]).enumerate() {
-                m.wr8(b + k as u32, ch);
-            }
-            c.r[EAX] = b;
-            // `ret` as the game's function
-            c.r[ESP] += 4;
-        }
-        None => call_original(c, KEY_NAME.at()),
+    if shown && code >= NOT_KEYBOARD {
+        let b = NAME_BUFFER.at();
+        m.wr8(b, b'-');
+        m.wr8(b + 1, 0);
+        c.r[EAX] = b;
+        // `ret` as the game's function
+        c.r[ESP] += 4;
+    } else {
+        call_original(c, KEY_NAME.at());
     }
 }
 
-/// The pad's Start as a key: Escape in a race (its pause; nothing when the layout gives Start a
-/// task) and videos, Enter in the menus, nothing while the control options assign a control
-/// (there it is `START`, "Pad Start").
+/// The pad's Start as a key: nothing in a race (there it is a pad control as bound, by default
+/// the game's menu: `pad.rs`) and while the control options assign a key; Escape in videos,
+/// Enter in the menus.
 pub fn pad_start() -> win32::PadStart {
     let m = mem();
-    if crate::frames::in_race() {
-        if crate::pad::layout_uses(START) {
-            win32::PadStart::Nothing
-        } else {
-            win32::PadStart::Escape
-        }
-    } else if m.rd32(ASSIGNING.at()) != 0 {
+    if crate::frames::in_race() || m.rd32(ASSIGNING.at()) != 0 {
         win32::PadStart::Nothing
     } else if m.rd32(MENU_PAD.at()) == 1 {
         win32::PadStart::Enter
@@ -214,4 +237,39 @@ pub fn mouse_polled() {
         m.wr32(MOUSE_MOVE.at() + 4 * k, 0);
         m.wr32(MOUSE_BUTTONS.at() + 4 * k, 0);
     }
+}
+
+/// The game's file search: eax a pattern ("<dir>game\*.clo" for the control layouts); returns
+/// the names found, one C string after the other, an empty one at the end.
+pub const FIND_FILES: Us = Us(0x42af80);
+/// The control layouts offered: the keyboard's only (the pad's are on the settings menu's
+/// Gamepad page, the mouse works no menu).
+const LAYOUTS: [&str; 2] = ["custom.clo", "keyboard.clo"];
+
+/// The file search, the control layouts' cut to `LAYOUTS`.
+pub fn find_files(c: &mut Cpu) {
+    let pattern = win32::platform::cstr(c.r[EAX]).to_ascii_lowercase();
+    call_original(c, FIND_FILES.at());
+    let list = c.r[EAX];
+    if list == 0 || !pattern.ends_with("*.clo") {
+        return;
+    }
+    let m = mem();
+    let (mut from, mut to) = (list, list);
+    loop {
+        let name = win32::platform::cstr(from);
+        if name.is_empty() {
+            break;
+        }
+        let len = name.len() as u32 + 1;
+        let lower = name.to_ascii_lowercase();
+        if LAYOUTS.iter().any(|l| lower.ends_with(l)) {
+            for k in 0..len {
+                m.wr8(to + k, m.rd8(from + k));
+            }
+            to += len;
+        }
+        from += len;
+    }
+    m.wr8(to, 0);
 }

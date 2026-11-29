@@ -64,6 +64,33 @@ Next, in this order:
      (`pad@RT*n`, replayed as fully pulled); now as far as pulled (`pad@RT=0.4*n`, held
      fully: `pad@RT*n`; `record.rs`, test `triggers_analog`). Recordings before: triggers wrong.
      Kit: also into recomp_kit.
+   - Pad bindings (2026-11-29, the user: X fixed on the cinematic camera, no camera task in the
+     game's control options, Start sent Escape): F10 page "Gamepad" (`pad::options`, REG_DWORD
+     `Pad<Task>`, bit n our control n, 15 Start): Accelerate RT, Brake LT, Gear up RB, Gear down
+     LB, Hand brake A, Horn B, Rear view Y, Next camera X, Game menu Start (bindings add, X or
+     Delete clears). The game's control options cannot get a row: only 9 tasks there, the rest
+     "Not changeable in menu". Next camera: the layout's InCarView/OutCarView/CameraView
+     (asked each frame, held), the view on in [0x739f30] (out-car) / [0x739f34] (cinematic):
+     a press answers the next one once. In a race the layout's pad codes (joystick 0x400,
+     0xe1..0xe8) get no answer: only the page's bindings (the game's control options' pad
+     assignments no longer count in a race). Start sends no key in a race; the race's menu
+     ([0x520cd8], opened by the GameMenu task, closed by its Escape) by the pad: D-pad/stick
+     arrows, A Enter, B and Start Escape, the game's own pad codes cleared there (its joystick
+     button 1 = RT confirmed). No pause: the game has none besides that menu (the user: leave
+     it out). Kit: `options_pad` Start bindable while a row waits (`Menu::capturing`). Tested
+     (rec1, scripted): X cycles out-car, cinematic, in-car; Start opens and closes the menu,
+     Down + A restarts the race; F10 binding of Start and LB saved.
+     The game's control options the keyboard's only (the user): its layout list from the file
+     search 0x42af80 ("game\*.clo", at the start) cut to custom.clo and Keyboard.clo
+     (`controls::find_files`; a config naming Joystick/Mouse/SteeringWheel: the game takes
+     Custom and saves it, tested); its assignment sees no code from 0xe1 on (pad, joystick,
+     mouse cleared in the key array while [0x7ddbfc]); such codes in a layout show as "-". The
+     pad no longer puts Start/Back/R3/L3/D-pad into the key array as 0xe1..0xe8. Not tested by
+     script: the control options' screen itself (by hand).
+     Force feedback switch on the Gamepad page (REG_DWORD `ForceFeedback`, on by default; the
+     user: needed now that the Joystick layout is gone): kit `dinput::set_rumble` (motors
+     silent at once, also mid-race), set at each race's start (`pad::ff_start`) and by the row.
+     Kit: also into recomp_kit.
 4. A new recording whose savestate loads (rec8's does not): bit-exact race logs again.
 5. The depth read's remaining wait (~5%), then the next hot functions (0x4bc2f8 Glide_Scene,
    0x455e40, 0x414b68).

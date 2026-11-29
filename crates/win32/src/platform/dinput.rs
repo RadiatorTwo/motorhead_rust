@@ -908,6 +908,14 @@ static PLAYING: Mutex<[[Play; 3]; 2]> = Mutex::new([[STOPPED; 3]; 2]);
 /// Each game pad's motors switched off (DISFFC_SETACTUATORSOFF, DISFFC_PAUSE).
 static MOTORS_OFF: Mutex<[bool; 2]> = Mutex::new([false; 2]);
 
+/// The rumble on (a game's setting: off, the game's effects move no motor).
+static RUMBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Switch the rumble on or off (at once, also while effects play).
+pub fn set_rumble(on: bool) {
+    RUMBLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// EnumEffects(callback, ref, type): DIEFFECTINFOA for each effect of the type asked for.
 fn enum_effects(c: &mut Cpu) -> u32 {
     let (cb, user, kind) = (arg(c, 1), arg(c, 2), arg(c, 3) & 0xff);
@@ -1126,7 +1134,10 @@ fn rumble(pads: &[Entry]) {
     let mut want: Vec<(usize, [f32; 2])> = Vec::new();
     {
         let playing = *PLAYING.lock().unwrap();
-        let off = *MOTORS_OFF.lock().unwrap();
+        let mut off = *MOTORS_OFF.lock().unwrap();
+        if !RUMBLE.load(std::sync::atomic::Ordering::Relaxed) {
+            off = [true; 2];
+        }
         for n in 0..2 {
             let Some(id) = connected(pads, n as u32).and_then(|k| pads[k].id) else {
                 continue;
