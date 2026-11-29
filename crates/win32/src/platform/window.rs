@@ -1217,7 +1217,8 @@ impl App {
     }
 
     /// The pads while the settings menu is open: each button pressed (since `held`) goes to it;
-    /// Start closes it. Returns the buttons held now.
+    /// Start closes it (or is bound: control 15, when a binding row waits). Returns the buttons
+    /// held now.
     fn options_pad(&mut self, held: u32) -> u32 {
         use super::options::PadMenu;
         let start = super::dinput::poll() == Some(true);
@@ -1226,7 +1227,11 @@ impl App {
             return now;
         };
         let mut actions = Vec::new();
-        let mut open = !start;
+        let capturing = m.capturing();
+        let mut open = !start || capturing;
+        if start && capturing {
+            let _ = m.pad(15, PadMenu::None, &mut actions);
+        }
         for b in (0..15).filter(|&b| (now & !held) >> b & 1 != 0) {
             // our button numbers (`dinput::CONTROLS`)
             let what = match b {

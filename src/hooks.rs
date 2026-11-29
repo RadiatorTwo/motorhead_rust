@@ -40,6 +40,7 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::JOY_POLL, crate::controls::joy_poll),
         (crate::controls::KEY_NAME, crate::controls::key_name),
         (crate::controls::MENU_STEP, crate::controls::menu_step),
+        (crate::controls::FIND_FILES, crate::controls::find_files),
     ];
     table.iter().map(|&(a, h)| (a.at(), h)).collect()
 }

@@ -84,7 +84,8 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
   `src/polygons.rs` 0x456d4c, its common ways, the game's function for the rest
   (`MOTORHEAD_CHECK_POLYGONS=n`: every n-th call on a memory copy; the window looks hung
   then). `src/fpu.rs`: x87 rounding as the lifter does it, for such code.
-- `src/pad.rs` the pad in a race (analog steering, gas, brake), `src/controls.rs`
+- `src/pad.rs` the pad in a race (analog steering, gas, brake; its bindings on the F10 page
+  Gamepad, next camera), `src/controls.rs` the race's menu by the pad,
   the pad and mouse in the game's menus and its control options (key array 0x51c3d4).
 - `src/graphics.rs` the game's graphic options: only Glide offered, the port's resolutions in
   its Screen size list (kept the same as F10's), Glide always opened at 1024x768.

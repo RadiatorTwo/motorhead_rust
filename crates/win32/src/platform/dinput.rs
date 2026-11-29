@@ -908,6 +908,47 @@ static PLAYING: Mutex<[[Play; 3]; 2]> = Mutex::new([[STOPPED; 3]; 2]);
 /// Each game pad's motors switched off (DISFFC_SETACTUATORSOFF, DISFFC_PAUSE).
 static MOTORS_OFF: Mutex<[bool; 2]> = Mutex::new([false; 2]);
 
+/// The rumble on (a game's setting: off, the game's effects move no motor).
+static RUMBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// How much of the periodic effect's steady part rumbles (a game's setting), as f32 bits:
+/// 1 all of it, 0 only its rises (`road`).
+static ROAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// How much of the periodic effect's steady part rumbles, 0...1 (at once).
+pub fn set_road_rumble(share: f32) {
+    ROAD.store(share.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How fast the periodic effect's steady part follows it (seconds).
+const ROAD_FOLLOW: f32 = 0.5;
+/// A rise over the steady part felt as a bump (beyond it all): less is the speed's slow change
+/// (Motorhead sets its road effect every 0.16 s: flat out a step 0.013, now and then a dip to
+/// its rest for one step and back, 0.18).
+const ROAD_BUMP: f32 = 0.15;
+
+/// Each game pad's periodic effect's steady part and when it was last brought on.
+static ROAD_STEADY: Mutex<[(f32, Option<Instant>); 2]> = Mutex::new([(0.0, None); 2]);
+
+/// The periodic effect's rumble at `level` (a wheel's shaking, in a race game the road's, often
+/// all the time while driving): `ROAD`'s share of it, and a bump (a rise beyond `ROAD_BUMP`
+/// over the steady part, `ROAD_FOLLOW`) beyond that all.
+fn road(n: usize, level: f32, now: Instant) -> f32 {
+    let share = f32::from_bits(ROAD.load(std::sync::atomic::Ordering::Relaxed));
+    let mut steady = ROAD_STEADY.lock().unwrap();
+    let (b, t) = &mut steady[n];
+    let dt = t.map_or(0.0, |t| (now - t).as_secs_f32());
+    *t = Some(now);
+    let felt = (share * level).max(level - *b - ROAD_BUMP).max(0.0);
+    *b += (level - *b) * (1.0 - (-dt / ROAD_FOLLOW).exp());
+    felt
+}
+
+/// Switch the rumble on or off (at once, also while effects play).
+pub fn set_rumble(on: bool) {
+    RUMBLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// EnumEffects(callback, ref, type): DIEFFECTINFOA for each effect of the type asked for.
 fn enum_effects(c: &mut Cpu) -> u32 {
     let (cb, user, kind) = (arg(c, 1), arg(c, 2), arg(c, 3) & 0xff);
@@ -1126,7 +1167,10 @@ fn rumble(pads: &[Entry]) {
     let mut want: Vec<(usize, [f32; 2])> = Vec::new();
     {
         let playing = *PLAYING.lock().unwrap();
-        let off = *MOTORS_OFF.lock().unwrap();
+        let mut off = *MOTORS_OFF.lock().unwrap();
+        if !RUMBLE.load(std::sync::atomic::Ordering::Relaxed) {
+            off = [true; 2];
+        }
         for n in 0..2 {
             let Some(id) = connected(pads, n as u32).and_then(|k| pads[k].id) else {
                 continue;
@@ -1138,7 +1182,7 @@ fn rumble(pads: &[Entry]) {
                     0.0
                 }
             };
-            let m = [level(&playing[n][0]), level(&playing[n][1])];
+            let m = [level(&playing[n][0]), road(n, level(&playing[n][1]), now)];
             match want.iter_mut().find(|w| w.0 == id) {
                 Some(w) => w.1 = [w.1[0].max(m[0]), w.1[1].max(m[1])],
                 None => want.push((id, m)),
@@ -1585,3 +1629,37 @@ static KM_DEVICE: &[Import] = &[
     ("IDirectInputDevice2A::Poll", 1, ok),
     ("IDirectInputDevice2A::SendDeviceData", 5, not_impl),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The road's rumble: the share of it, its slow changes and short dips no more, a bump all.
+    #[test]
+    fn road_steady_and_rises() {
+        set_road_rumble(0.25);
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        // pad 1 (pad 0 for nothing else in the tests)
+        let mut v = road(1, 0.0, at(0));
+        // speeding up: a step every 0.16 s, felt as the share
+        for k in 1..=14 {
+            let level = 0.013 * k as f32;
+            for f in 0..10 {
+                v = road(1, level, at(160 * k + 16 * f));
+                assert!(v <= 0.25 * level + 0.001, "{k} {v}");
+            }
+        }
+        // a dip to the rest for one step and back: no burst
+        for f in 0..10 {
+            road(1, 0.0, at(3000 + 16 * f));
+        }
+        assert!(road(1, 0.18, at(3160)) <= 0.046);
+        // a bump: felt
+        for f in 0..100 {
+            road(1, 0.18, at(3200 + 16 * f));
+        }
+        assert!(road(1, 0.7, at(5000)) > 0.35);
+        set_road_rumble(1.0);
+    }
+}

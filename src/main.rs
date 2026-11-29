@@ -134,6 +134,10 @@ impl Game for MyGame {
                 .chain(frames::options())
                 .collect(),
             },
+            options::Page {
+                title: "Gamepad",
+                rows: pad::options(),
+            },
             // optional improvements beyond the original's look
             options::Page {
                 title: "Advanced",

@@ -7,9 +7,13 @@
 //! A joystick axis gives a strength between 0 and 1 (steering and gas are analog), a key 1.
 //!
 //! - In a race the pad's controls answer for the tasks besides the layout's own: the left
-//!   stick (and the D-pad) steers (squared: the user found it twitchy linear), RT accelerates, LT brakes, all analog; RB/LB change gear,
-//!   A handbrake, B horn, Y rear view, X the camera.
-//! - A layout's joystick buttons 1 and 2 (ours: RT, LT) give the triggers' strength (analog).
+//!   stick (and the D-pad) steers (squared: the user found it twitchy linear); the buttons as
+//!   bound on the settings menu's Gamepad page (`BINDS`, saved in the registry; by default RT
+//!   accelerates, LT brakes, both analog; RB/LB change gear, A handbrake, B horn, Y rear view,
+//!   X the next camera, Start the game's menu). The next camera: in-car, out-car, the
+//!   cinematic one, again in-car (the layout's three camera tasks, `next_camera`).
+//! - In a race the layout's pad codes (joystick, the pad's extra buttons) get no answer: the
+//!   pad does only what its bindings say.
 //! - In the menus the game takes the pad's first button (ours: RT) to confirm: there A is
 //!   reported as the first button and B as the second, the triggers as nothing; not in the
 //!   control options' assignment (the game's `MENU_PAD` 0 there), which sees the buttons as
@@ -18,7 +22,10 @@
 use recomp::rt::{Cpu, EAX, EBX, EDX, call_original};
 use recomp::ver::Us;
 use std::sync::Mutex;
-use win32::platform::{dinput, mem};
+use std::sync::atomic::{AtomicU32, Ordering};
+use win32::platform::options::{Bound, Row};
+use win32::platform::setting::Setting;
+use win32::platform::{advapi32, dinput, mem};
 
 /// The game's question for one task (see the module's head).
 pub const CONTROL_VALUE: Us = Us(0x43bd60);
@@ -34,14 +41,41 @@ pub const FF_START: Us = Us(0x435164);
 /// The layout's "ForceFeedback On" (only Joystick.clo has it).
 const FORCE_FEEDBACK: Us = Us(0x73ad14);
 
-/// Force feedback whatever the layout (the pad's rumble, `dinput`).
+/// Force feedback whatever the layout (the pad's rumble, `dinput`; off by the Gamepad page's
+/// `FORCE_FEEDBACK_ON`).
 pub fn ff_start(c: &mut Cpu) {
+    rumble_settings();
     mem().wr32(FORCE_FEEDBACK.at(), 1);
     c.r[EAX] = 1;
     call_original(c, FF_START.at());
 }
 
-/// Our pad buttons (`dinput::CONTROLS`).
+/// The Gamepad page's force feedback switch (REG_DWORD `ForceFeedback`).
+static FORCE_FEEDBACK_ON: Setting = Setting::new("ForceFeedback", "FORCE_FEEDBACK", true);
+
+/// The Gamepad page's road rumble (REG_DWORD `RoadRumble`, an index in `ROAD_RUMBLE`; the
+/// game shakes the small motor with the speed all the time): how much of it is felt beyond
+/// its rises (kerbs, grass, a spinning start: always all).
+const ROAD_RUMBLE: [(&str, f32); 4] =
+    [("Off", 0.0), ("Light", 0.25), ("Medium", 0.5), ("Full", 1.0)];
+const ROAD_RUMBLE_DEFAULT: usize = 1;
+
+fn road_rumble() -> usize {
+    advapi32::value("", "RoadRumble")
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?) as usize))
+        .filter(|&k| k < ROAD_RUMBLE.len())
+        .unwrap_or(ROAD_RUMBLE_DEFAULT)
+}
+
+/// The rumble's settings into the pad (`dinput`).
+fn rumble_settings() {
+    dinput::set_rumble(FORCE_FEEDBACK_ON.get());
+    dinput::set_road_rumble(ROAD_RUMBLE[road_rumble()].1);
+}
+
+/// Our pad controls (`dinput::CONTROLS`; Start after the buttons, as the settings menu binds it).
+const RT: u32 = 0;
+const LT: u32 = 1;
 const B: u32 = 2;
 const A: u32 = 3;
 const X: u32 = 4;
@@ -50,6 +84,7 @@ const LB: u32 = 6;
 const RB: u32 = 7;
 const DPAD_LEFT: u32 = 13;
 const DPAD_RIGHT: u32 = 14;
+const START: u32 = 15;
 
 /// The tasks (their index in `TASKS`).
 const TURN_LEFT: u32 = 0;
@@ -61,12 +96,188 @@ const GEAR_DOWN: u32 = 5;
 const HORN: u32 = 6;
 const HAND_BRAKE: u32 = 7;
 const REAR_VIEW: u32 = 8;
-const CAMERA: u32 = 14;
+const GAME_MENU: u32 = 9;
+const IN_CAR: u32 = 12;
+const OUT_CAR: u32 = 13;
+const CINEMATIC: u32 = 14;
 /// The tasks looked at.
 const COUNT: u32 = 24;
 
 /// The stick's dead zone: inside it nothing, beyond it 0..1.
 const DEAD_ZONE: f32 = 0.12;
+
+/// The camera views the race keeps (1: the view is on; in-car: none of them).
+const OUT_CAR_ON: Us = Us(0x739f30);
+const CINEMATIC_ON: Us = Us(0x739f34);
+
+/// What a pad binding does: a task of the game's, or the next camera (`next_camera`).
+#[derive(Clone, Copy, PartialEq)]
+enum Does {
+    Task(u32),
+    NextCamera,
+}
+
+/// One binding of the settings menu's Gamepad page: its row's name, the registry value, what
+/// it does and its controls by default (bit n: our control n).
+struct Bind {
+    name: &'static str,
+    value: &'static str,
+    does: Does,
+    default: u32,
+}
+
+const fn bind(name: &'static str, value: &'static str, does: Does, default: u32) -> Bind {
+    Bind {
+        name,
+        value,
+        does,
+        default,
+    }
+}
+
+const BINDS: [Bind; 9] = [
+    bind(
+        "Accelerate",
+        "PadAccelerate",
+        Does::Task(ACCELERATE),
+        1 << RT,
+    ),
+    bind("Brake", "PadBrake", Does::Task(BRAKE), 1 << LT),
+    bind("Gear up", "PadGearUp", Does::Task(GEAR_UP), 1 << RB),
+    bind("Gear down", "PadGearDown", Does::Task(GEAR_DOWN), 1 << LB),
+    bind("Hand brake", "PadHandBrake", Does::Task(HAND_BRAKE), 1 << A),
+    bind("Horn", "PadHorn", Does::Task(HORN), 1 << B),
+    bind("Rear view", "PadRearView", Does::Task(REAR_VIEW), 1 << Y),
+    bind("Next camera", "PadNextCamera", Does::NextCamera, 1 << X),
+    bind(
+        "Game menu",
+        "PadGameMenu",
+        Does::Task(GAME_MENU),
+        1 << START,
+    ),
+];
+
+/// Each binding's controls (`u32::MAX`: not read from the registry yet).
+static BOUND: [AtomicU32; BINDS.len()] = [const { AtomicU32::new(u32::MAX) }; BINDS.len()];
+
+/// Binding k's controls.
+fn bound(k: usize) -> u32 {
+    let v = BOUND[k].load(Ordering::Relaxed);
+    if v != u32::MAX {
+        return v;
+    }
+    let v = advapi32::value("", BINDS[k].value)
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?)))
+        .unwrap_or(BINDS[k].default);
+    BOUND[k].store(v, Ordering::Relaxed);
+    v
+}
+
+fn set_bound(k: usize, v: u32) {
+    BOUND[k].store(v, Ordering::Relaxed);
+    advapi32::set_value("", BINDS[k].value, 4, &v.to_le_bytes());
+}
+
+/// The settings menu's Gamepad page: a row per binding (Enter, then the pad's control: added;
+/// X or Delete: none), then force feedback on or off.
+pub fn options() -> Vec<Row> {
+    let ff = Row::on_off(
+        "Force feedback",
+        "The pad's rumble on crashes and the road",
+        || FORCE_FEEDBACK_ON.get(),
+        |on| {
+            FORCE_FEEDBACK_ON.set(on);
+            dinput::set_rumble(on);
+        },
+    );
+    let road = Row::choice(
+        "Road rumble",
+        "The small motor with the speed while driving (bumps always)",
+        || (ROAD_RUMBLE.iter().map(|r| r.0.into()).collect(), road_rumble()),
+        |k| {
+            advapi32::set_value("", "RoadRumble", 4, &(k as u32).to_le_bytes());
+            rumble_settings();
+        },
+    );
+    (0..BINDS.len())
+        .map(|k| {
+            Row::bind(
+                BINDS[k].name,
+                "Enter, then a pad button to add it; X or Delete clears",
+                move || {
+                    let v = bound(k);
+                    let names: Vec<_> = (0..=START)
+                        .filter(|&c| v >> c & 1 != 0)
+                        .map(|c| dinput::CONTROLS[c as usize])
+                        .collect();
+                    if names.is_empty() {
+                        "-".into()
+                    } else {
+                        names.join(", ")
+                    }
+                },
+                move |b| {
+                    // the pad's buttons and Start only (keys stay the game's layout's)
+                    if let Bound::Pad(c) = b
+                        && c <= START
+                    {
+                        set_bound(k, bound(k) | 1 << c);
+                    }
+                },
+                move || set_bound(k, 0),
+            )
+        })
+        .chain([ff, road])
+        .collect()
+}
+
+/// How strongly binding k's controls are held (the triggers analog).
+fn held(k: usize, p: &dinput::Pad) -> f32 {
+    let v = bound(k);
+    (0..=START)
+        .filter(|&c| v >> c & 1 != 0)
+        .map(|c| match c {
+            RT => p.triggers[0],
+            LT => p.triggers[1],
+            START => p.start() as u32 as f32,
+            _ => (p.buttons() >> c & 1) as f32,
+        })
+        .fold(0.0, f32::max)
+}
+
+/// The next camera's state: its controls held at the last question, the view asked for.
+static CAMERA: Mutex<(bool, Option<u32>)> = Mutex::new((false, None));
+
+/// The next camera: asked each frame for the in-car, out-car and cinematic views in that
+/// order; at the in-car's question a new press picks the view after the one on, which then
+/// answers once.
+fn next_camera(t: u32, p: &dinput::Pad) -> f32 {
+    let mut s = CAMERA.lock().unwrap();
+    if t == IN_CAR {
+        let k = BINDS
+            .iter()
+            .position(|b| b.does == Does::NextCamera)
+            .unwrap();
+        let now = held(k, p) > 0.0;
+        if std::mem::replace(&mut s.0, now) || !now {
+            // no new press
+        } else {
+            let m = mem();
+            s.1 = Some(if m.rd32(CINEMATIC_ON.at()) != 0 {
+                IN_CAR
+            } else if m.rd32(OUT_CAR_ON.at()) != 0 {
+                CINEMATIC
+            } else {
+                OUT_CAR
+            });
+        }
+    }
+    if s.1 == Some(t) {
+        s.1 = None;
+        return 1.0;
+    }
+    0.0
+}
 
 /// How strongly the pad asks for task `t` now (0: not at all).
 fn strength(t: u32, p: &dinput::Pad) -> f32 {
@@ -76,26 +287,12 @@ fn strength(t: u32, p: &dinput::Pad) -> f32 {
     match t {
         TURN_LEFT => stick(-p.stick[0]).max(b(DPAD_LEFT)),
         TURN_RIGHT => stick(p.stick[0]).max(b(DPAD_RIGHT)),
-        ACCELERATE => p.triggers[0],
-        BRAKE => p.triggers[1],
-        GEAR_UP => b(RB),
-        GEAR_DOWN => b(LB),
-        HORN => b(B),
-        HAND_BRAKE => b(A),
-        REAR_VIEW => b(Y),
-        CAMERA => b(X),
-        _ => 0.0,
+        IN_CAR | OUT_CAR | CINEMATIC => next_camera(t, p),
+        _ => (0..BINDS.len())
+            .filter(|&k| BINDS[k].does == Does::Task(t))
+            .map(|k| held(k, p))
+            .fold(0.0, f32::max),
     }
-}
-
-/// Whether a task of the layout is bound to the game's key code `key` (a keyboard code: 0x200
-/// and the code in the low byte).
-pub fn layout_uses(key: u8) -> bool {
-    let m = mem();
-    (0..COUNT).any(|t| {
-        let code = m.rd32(TASKS.at() + 4 * t);
-        code & 0x200 != 0 && code & 0xff == key as u32
-    })
 }
 
 /// Each task's pad state at its last question (for "only a new press").
@@ -112,17 +309,23 @@ pub fn control_value(c: &mut Cpu) {
     let Some(t) = (0..COUNT).find(|&t| m.rd32(TASKS.at() + 4 * t) == code) else {
         return;
     };
+    // a pad's code in the layout (a joystick code 0x400, or the pad's extra buttons as keys):
+    // only the Gamepad page's bindings count for the pad
+    let pad_code = code & 0x400 != 0
+        || (code & 0x200 != 0 && crate::controls::PAD_KEYS.contains(&(code as u8)));
+    if pad_code && c.r[EAX] != 0 {
+        if out != 0 {
+            m.wr32(out, 0f32.to_bits());
+        }
+        c.r[EAX] = 0;
+    }
     let p = dinput::current_pad(0);
-    // a joystick code (0x400) of button 1 or 2: the trigger's strength
-    let trigger = match code & 0x400 != 0 {
-        true if code & 0x10_0000 != 0 => p.triggers[0],
-        true if code & 0x20_0000 != 0 => p.triggers[1],
-        _ => 0.0,
-    };
-    let v = strength(t, &p).max(trigger);
+    let v = strength(t, &p);
     let mut held = HELD.lock().unwrap();
     let was = std::mem::replace(&mut held[t as usize], v > 0.0);
-    if v <= 0.0 || (new_only && was) {
+    // the race's menu open: the pad works it (`controls::race_menu`), Start closes it there
+    let menu_open = t == GAME_MENU && m.rd32(crate::controls::RACE_MENU.at()) != 0;
+    if v <= 0.0 || (new_only && was) || menu_open {
         return;
     }
     if out != 0 {
