@@ -226,8 +226,8 @@ pub fn menu_step(c: &mut Cpu) {
     c.set_st(0, step);
 }
 
-/// The mouse's movement ([0x51c56c..]) and buttons ([0x51c4dc..]) as the mouse's poll left
-/// them.
+/// The mouse's movement ([0x51c56c..], x, y, z; 1.0 has x and y only, the last raw x after
+/// them) and buttons ([0x51c4dc..]) as the mouse's poll left them.
 const MOUSE_MOVE: Us = Us(0x51c56c);
 const MOUSE_BUTTONS: Us = Us(0x51c4dc);
 
@@ -238,8 +238,11 @@ pub fn mouse_polled() {
         return;
     }
     let m = mem();
-    for k in 0..3 {
+    let axes = if crate::hooks::v10() { 2 } else { 3 };
+    for k in 0..axes {
         m.wr32(MOUSE_MOVE.at() + 4 * k, 0);
+    }
+    for k in 0..3 {
         m.wr32(MOUSE_BUTTONS.at() + 4 * k, 0);
     }
 }

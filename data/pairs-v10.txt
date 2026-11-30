@@ -10,6 +10,8 @@
 4becc4 48ea5a   # in its other way: the same
 4be458 48e8a4   # Glide_LightsVisible
 451064 43a704   # the lights' list
+434170 41f9d0   # Mouse_Poll (1.0: two axes)
+41e63c 40f434   # Music_Again
 4babac 48a7fc   # the clock in ms
 7e9f9c 758010   # the clock (double)
 739f7c 704e48   # the race's time step
@@ -31,3 +33,6 @@
 505eb0 4d9f24   # Glide's renderer table
 52107c 4ebf78   # the first light
 504dd0 4d8f16   # the lights' depth scale (65536.0, unaligned in 1.0)
+51c56c 4e7390   # the mouse's movement (1.0: x, y, then the last raw x)
+51c4dc 4e7308   # the mouse's buttons
+7d92d0 74fa7c   # the graphics menu's resolutions

@@ -74,6 +74,7 @@ const V10: &[Us] = &[
     crate::frames::RACE_DRAW,
     crate::wide::SCENE,
     LIGHTS_VISIBLE,
+    MOUSE_POLL,
     crate::pad::CONTROL_VALUE,
     crate::controls::JOY_POLL,
 ];
