@@ -2,7 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next on 1.0: nothing open (all hooks ported). Pushed: motorhead_rust ed5eab8, recomp_kit
+Next on 1.0: nothing open (all hooks ported). Pushed: motorhead_rust 2e75b79, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
