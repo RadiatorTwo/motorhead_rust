@@ -37,7 +37,8 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
 - Switches (prefix `MOTORHEAD_`): `TRACE_API=1` every import call, `TRACE_MSG=1` window
   messages, `WATCH=1` where the game is every 2 s, `SHOT=file.png` screenshots,
   `INPUT="5000:click@320,240 8000:Enter"` scripted input, `RECORD=file.txt` records input,
-  `NO_VIDEO=1`, `WINDOW=1280x960`, `COUNT=file` calls per function.
+  `NO_VIDEO=1`, `WINDOW=1280x960`, `COUNT=file` calls per function, `BACKGROUND=1` (test runs:
+  no start window, the window on the second monitor without taking the focus).
 
 ## Known facts about the game
 
@@ -71,7 +72,8 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
   `recN.txt.1.state` at the race's first frame (made by `MOTORHEAD_RECORD=recN.txt`). Test
   switches: `MOTORHEAD_RACE_LOG=n` (positions every n frames), `MOTORHEAD_STATE_DUMP=file`.
 - Test runs of the game need no asking (the user's standing go): launch with PowerShell
-  `Start-Process -Wait` (a GUI exe, PowerShell does not wait otherwise).
+  `Start-Process -Wait` (a GUI exe, PowerShell does not wait otherwise), always with
+  `MOTORHEAD_BACKGROUND=1` (the user keeps working on the main monitor).
 - Watcom runtime 0x4cde6f: `call +x` over a table, `pop edi; ret` (hooked: `pow10_table`).
 
 ## Two versions of motor.exe
