@@ -77,6 +77,9 @@ const V10: &[Us] = &[
     MOUSE_POLL,
     crate::pad::CONTROL_VALUE,
     crate::controls::JOY_POLL,
+    crate::controls::KEY_NAME,
+    crate::controls::MENU_STEP,
+    crate::controls::FIND_FILES,
 ];
 
 /// Is the version that runs the 1.0 one?

@@ -170,9 +170,9 @@ pub fn pad_start() -> win32::PadStart {
 /// The control options' assignment: its state, 0 while none runs.
 const ASSIGNING: Us = Us(0x7ddbfc);
 
-/// The control options assign a key now (not known in the 1.0 version yet: never).
+/// The control options assign a key now.
 fn assigning() -> bool {
-    !crate::hooks::v10() && mem().rd32(ASSIGNING.at()) != 0
+    mem().rd32(ASSIGNING.at()) != 0
 }
 
 /// The options screens' step for a held arrow (graphics, sound, controls, personal: their

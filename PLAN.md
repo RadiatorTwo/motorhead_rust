@@ -2,7 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next on 1.0: the control options, polygons. Pushed: motorhead_rust 4c22992, recomp_kit
+Next on 1.0: polygons, path nearest, pow10 table. Pushed: motorhead_rust 4c22992, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
@@ -44,16 +44,18 @@ link order, many changed, some new or gone.
   Lights visible too (0x48e8a4, the same code, its depth scale at 0x4d8f16). The mouse poll
   (0x41f9d0: the menus' mouse off, graphics::sync, the menu's music again): 1.0 has two mouse
   axes, [0x4e7398] after them is its last raw x (not zeroed there).
+  The control options (key name 0x44e61c, menu step 0x45fdac, find files 0x4199fc): 1.0's
+  screen 0x468f10 has one column and one key name call (vermatch had it a function off),
+  its assignment state [0x7529dc] (0 none, 1..3; vermatch said 0x750678). Tested: the
+  layouts Custom and Keyboard only, the names shown.
 - `rtools vermatch`: a hand pair that is a function start on one side only (a return address
   the discovery took for a function) was dropped, now it counts as an address. Kit: also into
   recomp_kit.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
-  controls (key name, menu step, find files,
-  the options screen and its assignment state: `assigning()` false on 1.0),
   polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
-- Without them on 1.0: keyboard and the game's joystick only.
+- Without them on 1.0: the polygons are the game's own code (slower).
 
 ## Before (2026-11-28): frame rate (issue #1)
 

@@ -12,6 +12,11 @@
 451064 43a704   # the lights' list
 434170 41f9d0   # Mouse_Poll (1.0: two axes)
 41e63c 40f434   # Music_Again
+468150 44e61c   # Key_Name
+4863ec 468f10   # the control options' screen (1.0: one column, one Key_Name call)
+486a44 4691e4   # the function after it
+47bb24 45fdac   # Menu_Step
+42af80 4199fc   # Find_Files
 4babac 48a7fc   # the clock in ms
 7e9f9c 758010   # the clock (double)
 739f7c 704e48   # the race's time step
@@ -36,3 +41,5 @@
 51c56c 4e7390   # the mouse's movement (1.0: x, y, then the last raw x)
 51c4dc 4e7308   # the mouse's buttons
 7d92d0 74fa7c   # the graphics menu's resolutions
+7ddbfc 7529dc   # the control options' assignment state (0 none)
+73807c 702f58   # Key_Name's buffer
