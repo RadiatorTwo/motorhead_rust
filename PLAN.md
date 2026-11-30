@@ -2,8 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next: widescreen on 1.0 (`wide.rs`: 1.0's renderer table is at +0x288, not +0x298; camera
-make 0x41a608 and the Glide scene 0x4bc2f8 to find), then blur, lights visible, the mouse poll
+Next: blur on 1.0, then lights visible, the mouse poll
 (graphics::sync), the control options, polygons. Pushed: motorhead_rust f76015c, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
@@ -38,15 +37,18 @@ link order, many changed, some new or gone.
   volume: all DirectSound buffers). Its own mix (8 voices added into 16 bits) is quiet: the
   primary buffer played 3x louder, peaks rounded off (`dsound::PRIMARY_GAIN`). Its control codes: joystick buttons
   bits 0x10000.. (the later 0x100000..), 0x400 joystick, 0x200 key as before.
-- 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), swap at +0x24; widescreen
-  (`wide.rs` checks +0x298) and blur off there until ported.
+- 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), its entries 4 earlier (swap
+  +0x24, view +0x2c, 3D +0x30, 2D +0x64). Glide's table 0x4d9f24, its 3D 0x48c774, its view
+  copy 0x77a340 (vermatch said 0x77a33c), Camera_Make 0x40b5e4 (vermatch said 0x40aa0c).
+  Widescreen works on 1.0 (2026-11-30, the demo race at 1920x1080). Blur off there until
+  ported.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
   mouse poll (graphics::sync, music again), controls (key name, menu step, find files,
-  the options screen and its assignment state: `assigning()` false on 1.0), wide (camera make, scene),
+  the options screen and its assignment state: `assigning()` false on 1.0),
   blur, lights visible, polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
-- Without them on 1.0: keyboard and the game's joystick only, 4:3.
+- Without them on 1.0: keyboard and the game's joystick only.
 
 ## Before (2026-11-28): frame rate (issue #1)
 

@@ -3,6 +3,8 @@
 474a10 45a210   # Race_Frame
 4775d8 45c7c4   # Race_Draw
 4bab5c 48a78c   # Clock_Advance
+41a608 40b5e4   # Camera_Make (ecx instead of ebx, same values)
+4bc2f8 48c774   # Glide 3D scene (the renderer table's +0x34, 1.0: +0x30)
 4babac 48a7fc   # the clock in ms
 7e9f9c 758010   # the clock (double)
 739f7c 704e48   # the race's time step
@@ -18,3 +20,7 @@
 520cd8 4ebc3c   # the race's menu open
 739f30 704dfc   # out-car view on
 739f34 704e00   # cinematic view on
+73a118 704fe8   # the camera's view (Camera_View)
+80b9c8 77a340   # Glide's copy of the view
+77d95c 73656c   # the renderer
+505eb0 4d9f24   # Glide's renderer table

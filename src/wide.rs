@@ -16,7 +16,8 @@
 //! hands that to the renderer (Glide's +0x30 copies it to 0x80b9c8). The 3D is Glide's +0x34
 //! (`SCENE`); everything after it (+0x68 switches to 2D) is the HUD, drawn unstretched in the
 //! frame's 4:3 middle (`View::Hud(0.5)`) with the camera's own values back (the names over the
-//! cars are projected with them and land where the stretched 3D shows the cars).
+//! cars are projected with them and land where the stretched 3D shows the cars). 1.0's table
+//! entries are 4 earlier (+0x2c, +0x30, +0x64).
 //!
 //! On by default; the settings menu (F10, page Display) switches it.
 
@@ -55,10 +56,11 @@ const CAMERA_MAKE: Us = Us(0x41a608);
 /// place at +0x40), put back after the 3D.
 const MADE: [(u32, u32); 2] = [(0, 0x1c), (0x4c, CAMERA_SIZE)];
 
-/// The renderer: `[[RENDERER] + 0x298]` its function table, Glide's at `GLIDE_TABLE`.
+/// The renderer: `[[RENDERER] + 0x298]` its function table (1.0: +0x288, each entry 4 earlier
+/// than here), Glide's at `GLIDE_TABLE`.
 const RENDERER: Us = Us(0x77d95c);
 const GLIDE_TABLE: Us = Us(0x505eb0);
-/// Glide's 3D scene (the renderer's +0x34).
+/// Glide's 3D scene (the renderer's +0x34, 1.0: +0x30).
 pub const SCENE: Us = Us(0x4bc2f8);
 
 /// How long after the last race picture the frame stays wide.
@@ -91,7 +93,8 @@ fn wide_now() -> bool {
 fn glide_renderer() -> bool {
     let m = mem();
     let r = m.rd32(RENDERER.at());
-    r != 0 && m.rd32(r + 0x298) == GLIDE_TABLE.at()
+    let table = if crate::hooks::v10() { 0x288 } else { 0x298 };
+    r != 0 && m.rd32(r + table) == GLIDE_TABLE.at()
 }
 
 /// The race's drawing (`draw` runs the game's): the camera widened for it, put back after.
