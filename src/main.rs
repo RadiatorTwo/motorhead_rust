@@ -22,6 +22,7 @@ mod polygons;
 mod polygons_v10;
 mod graphics;
 mod sound;
+mod race_menu;
 
 use recomp::smc::SmcSpec;
 use recomp::ver::Version;

@@ -5,6 +5,16 @@
 Next on 1.0: nothing open (all hooks ported). Pushed: motorhead_rust 2e75b79, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
+Issue #9 (2026-11-30, the race's menu not seen, sounds only): the race's mode record
+(0x76e800, 1.0 0x72af3c) kept the port's resolution after `graphics::glide_open`, but the
+race's 2D is in Glide's 1024x768: the menu centred on the port's width/2, height/2 (off the
+middle at 1280x960, beyond the screen in larger ones), the camera's aspect (0x4731e3) from it
+too. Now the race's record keeps 1024x768. Seen on the reference (1280x960 and a 1280x720
+window: the menu in the middle). To check: 1.0 by hand (statically the same record, 0x458517).
+The race's menu 1.5x larger (`race_menu.rs`, the user: hard to read): its two text calls
+(known by their return addresses, 1.0's own) get the text scale 1.5 and their place 1.5x away
+from the middle. Seen on the reference; 1.0 checked in its code only (same loop at 0x45d024).
+
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
 SHA-256 9dd30386...d481e173; sections AUTO/DGROUP/.bss at 0x401000/0x4a4000/0x4db000) and
 fewer files (8 tracks, no a3dapi.dll, no phong/ref .iff). The later CDs (USA too) have the

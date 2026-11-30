@@ -41,6 +41,7 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::KEY_NAME, crate::controls::key_name),
         (crate::controls::MENU_STEP, crate::controls::menu_step),
         (crate::controls::FIND_FILES, crate::controls::find_files),
+        (crate::race_menu::TEXT, crate::race_menu::text),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table
@@ -82,6 +83,7 @@ const V10: &[Us] = &[
     crate::controls::KEY_NAME,
     crate::controls::MENU_STEP,
     crate::controls::FIND_FILES,
+    crate::race_menu::TEXT,
 ];
 
 /// Is the version that runs the 1.0 one?

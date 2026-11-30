@@ -25,6 +25,12 @@ pub const RENDERERS: Us = Us(0x4a9c74);
 pub const GLIDE_MODES: Us = Us(0x4bb480);
 /// Opens Glide in a resolution (edx: its record), one of the Glide table's (0x4f1cb4).
 pub const GLIDE_OPEN: Us = Us(0x4bb5f4);
+/// The race's mode record (0x76e800) from its width on: width, height, bytes a row. Glide is
+/// opened with it; the race's 2D centres on its width and height over two (its menu: Continue
+/// race... at 0x478f87, other messages at 0x477ecf) and the camera takes its aspect
+/// (0x4731e3), all in Glide's coordinates. The port's resolution there put the menu off the
+/// middle, beyond the screen in large ones (issue #9), and the camera off 4:3.
+const RACE_MODE_WIDTH: Us = Us(0x76e804);
 /// The game's allocation (eax the size, edx 0).
 const MALLOC: Us = Us(0x418320);
 /// The graphics menu's resolutions: their number, their records, the chosen one's index.
@@ -112,7 +118,8 @@ fn write_modes(c: &mut Cpu, count: u32, list: u32) {
     }
 }
 
-/// Glide opened in `GAME_MODE`, whatever resolution the record has (it stays as it was).
+/// Glide opened in `GAME_MODE`, whatever resolution the record has. Any other record stays as
+/// it was; the race's own one keeps `GAME_MODE`.
 pub fn glide_open(c: &mut Cpu) {
     let m = mem();
     let r = c.r[EDX];
@@ -122,8 +129,10 @@ pub fn glide_open(c: &mut Cpu) {
         m.wr32(r + 4 + 4 * i as u32, v);
     }
     call_original(c, GLIDE_OPEN.at());
-    for (i, v) in was.into_iter().enumerate() {
-        m.wr32(r + 4 + 4 * i as u32, v);
+    if r + 4 != RACE_MODE_WIDTH.at() {
+        for (i, v) in was.into_iter().enumerate() {
+            m.wr32(r + 4 + 4 * i as u32, v);
+        }
     }
 }
 

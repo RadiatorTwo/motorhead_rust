@@ -64,3 +64,5 @@
 0x7d92d0 menu_modes  the graphics menu's resolutions: number, records, chosen index; config [0x7d8ac8] +0xaa4/+0xaa8 ScreenDimension
 0x4840c8 Renderer_Changed  the Render device row changed: the new renderer's resolution nearest the chosen one by |dw*dh| (hooked: the same one kept)
 0x4c21bc sprintf  Watcom's (cdecl); the graphics menu's resolution labels with "%4ldx%-4ld" 0x4fe7a9 (hooked: "Fullscreen")
+0x4be1ec Glide_Text  the renderer's +0x7c (1.0 0x48e638, +0x78): edx x, ebx y, ecx the text, into 0x421060 (scale [0x514cfc] across, [0x514d00] down, 1.0 0x4dfcd0/0x4dfcd4); hooked: race_menu.rs (the race's menu 1.5x)
+0x76e800 race_mode  the race's mode record (+4 width, +8 height): Glide opened with it, the race's 2D centred on it, the camera's aspect (0x4731e3); kept 1024x768 (graphics.rs, issue #9)
