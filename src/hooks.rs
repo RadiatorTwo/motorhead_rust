@@ -74,6 +74,7 @@ const V10: &[Us] = &[
     crate::frames::RACE_DRAW,
     crate::wide::SCENE,
     LIGHTS_VISIBLE,
+    PATH_NEAREST,
     MOUSE_POLL,
     crate::pad::CONTROL_VALUE,
     crate::controls::JOY_POLL,
@@ -102,7 +103,7 @@ fn mouse_poll(c: &mut Cpu) {
 
 /// Watcom's runtime (number formatting): `call +x; <table>`, where x is `pop edi; ret`: edi =
 /// the table of powers of ten right after the call. The bytes after the call are data, so the
-/// function is not lifted; this is what it does.
+/// function is not lifted; this is what it does. (1.0's runtime has no such call: nothing there.)
 const POW10_TABLE: Us = Us(0x4cde6f);
 
 fn pow10_table(c: &mut Cpu) {

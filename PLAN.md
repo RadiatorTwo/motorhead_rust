@@ -2,7 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next on 1.0: polygons, path nearest, pow10 table. Pushed: motorhead_rust 4c22992, recomp_kit
+Next on 1.0: polygons (open: worth it?). Pushed: motorhead_rust ed5eab8, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
@@ -48,13 +48,16 @@ link order, many changed, some new or gone.
   screen 0x468f10 has one column and one key name call (vermatch had it a function off),
   its assignment state [0x7529dc] (0 none, 1..3; vermatch said 0x750678). Tested: the
   layouts Custom and Keyboard only, the names shown.
+  Path nearest (0x45604c, the same; its race log works). The pow10 table: 1.0's runtime has
+  no `call` into a table (no target `pop edi; ret`), nothing to hook. `rtools missing` on
+  1.0: two `enter` in 0x406a39, decoded off the real instructions (fld/fsub/fmul), harmless.
 - `rtools vermatch`: a hand pair that is a function start on one side only (a return address
   the discovery took for a function) was dropped, now it counts as an address. Kit: also into
   recomp_kit.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
-- Open, one by one (1.0 address from `vermatch`, check the code before enabling):
-  polygons (changed: render, light normal/shade, clip near), path
-  nearest, pow10 table (not in 1.0's runtime?).
+- Open: polygons. 1.0's Render_Polygons (0x43faac) is much changed (1279 lines against 1821,
+  no detail level way, other flags): `polygons.rs` would be a second version of it. The race
+  runs ~200 fps on 1.0 without it (the game and drawing ~3.5 ms a picture).
 - Without them on 1.0: the polygons are the game's own code (slower).
 
 ## Before (2026-11-28): frame rate (issue #1)
