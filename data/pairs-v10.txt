@@ -5,6 +5,9 @@
 4bab5c 48a78c   # Clock_Advance
 41a608 40b5e4   # Camera_Make (ecx instead of ebx, same values)
 4bc2f8 48c774   # Glide 3D scene (the renderer table's +0x34, 1.0: +0x30)
+4bebcc 48e964   # Glide 3D scene, its other way ([0x739a60] & 0x40)
+4bc497 48c905   # in the scene: after the blur's grConstantColorValue
+4becc4 48ea5a   # in its other way: the same
 4babac 48a7fc   # the clock in ms
 7e9f9c 758010   # the clock (double)
 739f7c 704e48   # the race's time step

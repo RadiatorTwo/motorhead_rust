@@ -348,9 +348,10 @@ pub fn run(a: &[String]) {
     }
     eprintln!("{} data addresses ({conflict} with more than one delta)", data.len());
 
-    // the pairs by hand win (an address only: its own line, the run after it unchanged)
+    // the pairs by hand win (an address only: its own line, the run after it unchanged; also
+    // a function start on one side only, as a return address can be)
     for &(p, q, n) in &hand {
-        if !idx_u.contains_key(&p) {
+        if !(idx_u.contains_key(&p) && idx_o.contains_key(&q)) {
             let before = runs.range(..=p + n).next_back().map_or(None, |e| *e.1);
             runs.retain(|&x, _| !(p..p + n).contains(&x));
             runs.insert(p, Some(q as i64 - p as i64));

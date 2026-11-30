@@ -2,8 +2,8 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next: blur on 1.0, then lights visible, the mouse poll
-(graphics::sync), the control options, polygons. Pushed: motorhead_rust f76015c, recomp_kit
+Next on 1.0: lights visible, the mouse poll
+(graphics::sync), the control options, polygons. Pushed: motorhead_rust 4c22992, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
@@ -40,13 +40,16 @@ link order, many changed, some new or gone.
 - 1.0's renderer: `[0x73656c]`, its table at +0x288 (not +0x298), its entries 4 earlier (swap
   +0x24, view +0x2c, 3D +0x30, 2D +0x64). Glide's table 0x4d9f24, its 3D 0x48c774, its view
   copy 0x77a340 (vermatch said 0x77a33c), Camera_Make 0x40b5e4 (vermatch said 0x40aa0c).
-  Widescreen works on 1.0 (2026-11-30, the demo race at 1920x1080). Blur off there until
-  ported.
+  Widescreen works on 1.0 (2026-11-30, the demo race at 1920x1080). Blur too (its
+  grConstantColorValue returns 0x48c905 and 0x48ea5a, the scene's other way 0x48e964).
+- `rtools vermatch`: a hand pair that is a function start on one side only (a return address
+  the discovery took for a function) was dropped, now it counts as an address. Kit: also into
+  recomp_kit.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
   mouse poll (graphics::sync, music again), controls (key name, menu step, find files,
   the options screen and its assignment state: `assigning()` false on 1.0),
-  blur, lights visible, polygons (changed: render, light normal/shade, clip near), path
+  lights visible, polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
 - Without them on 1.0: keyboard and the game's joystick only.
 

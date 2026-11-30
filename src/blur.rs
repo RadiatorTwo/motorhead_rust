@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use win32::platform::glide;
 
 /// Where the scenes set the blur's constant colour (the return addresses of their
-/// grConstantColorValue calls), before they draw.
+/// grConstantColorValue calls), before they draw (1.0: 0x48c905, 0x48ea5a).
 const BLUR_SET: [Us; 2] = [Us(0x4bc497), Us(0x4becc4)];
 
 /// A kept picture older than this is another race's (or from before a pause): not put back.
@@ -31,8 +31,7 @@ static KEPT: Mutex<Option<Instant>> = Mutex::new(None);
 /// grConstantColorValue: at the blur's, the last logic frame's picture is put back to draw
 /// over. The value stays the game's.
 pub fn constant_color(value: u32, from: u32) -> u32 {
-    // (not found in the 1.0 version yet)
-    if !crate::hooks::v10() && BLUR_SET.iter().any(|a| a.at() == from) {
+    if BLUR_SET.iter().any(|a| a.at() == from) {
         BLURRED.store(true, Ordering::Relaxed);
         if KEPT.lock().unwrap().is_some_and(|t| t.elapsed() < STALE) {
             glide::restore_picture();
