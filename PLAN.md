@@ -26,7 +26,8 @@ link order, many changed, some new or gone.
   them. The race's sound was silent after its start: the picture's buffer swap paced in
   `without_turn`, which gave the turn away inside `hold_turn`; the sound timer ran inside the
   picture and its lock ([0x757cc0]) was put back taken. `without_turn` keeps a held turn
-  (a kit fix: recomp_kit too, ask).
+  (taken over into recomp_kit ec9f6bf, 2026-11-30, with the mixer, WRITEPRIMARY and
+  vermatch).
 - 1.0's volume options set the Windows mixer: the speakers' sources wave out (its sounds) and
   CD (its music), found by going through the speakers' lines. The mixer has both now (wave
   volume: all DirectSound buffers). Its own mix (8 voices added into 16 bits) is quiet: the
