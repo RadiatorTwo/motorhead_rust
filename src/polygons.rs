@@ -15,15 +15,15 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 pub const RENDER_POLYGONS: Us = Us(0x456d4c);
 
 /// the polygon being made (its record, 0xc0 bytes)
-const POLYGON: Us = Us(0x521220);
+pub(crate) const POLYGON: Us = Us(0x521220);
 /// the projected points (16 bytes each: x, y, z, 1/w; x = -1: not yet)
-const PROJECTED: Us = Us(0x5e12b4);
+pub(crate) const PROJECTED: Us = Us(0x5e12b4);
 /// their clip flags (see 0x414e54)
-const CLIP: Us = Us(0x6e12b4);
+pub(crate) const CLIP: Us = Us(0x6e12b4);
 /// the detail level (4: low)
 const DETAIL: Us = Us(0x520fe8);
 /// the list the polygon goes into
-const LIST: Us = Us(0x521224);
+pub(crate) const LIST: Us = Us(0x521224);
 
 pub fn render_polygons(c: &mut Cpu) {
     if let Some(n) = check_every()
@@ -36,10 +36,10 @@ pub fn render_polygons(c: &mut Cpu) {
 }
 
 static CALLS: AtomicU64 = AtomicU64::new(0);
-static KEYS: std::sync::Mutex<std::collections::BTreeMap<u32, u64>> =
+pub(crate) static KEYS: std::sync::Mutex<std::collections::BTreeMap<u32, u64>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-fn check_every() -> Option<u64> {
+pub(crate) fn check_every() -> Option<u64> {
     static N: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *N.get_or_init(|| {
         recomp::config::env("CHECK_POLYGONS").map(|v| v.parse().unwrap_or(1).max(1))
@@ -48,7 +48,7 @@ fn check_every() -> Option<u64> {
 
 /// The function's ways, counted (`MOTORHEAD_CHECK_POLYGONS` prints them)
 #[derive(Clone, Copy, Debug)]
-enum Way {
+pub(crate) enum Way {
     /// a point behind the camera
     Behind,
     /// all points beyond one edge of the screen
@@ -71,17 +71,26 @@ enum Way {
 static WAYS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
 fn ours(c: &mut Cpu) {
-    let way = run(c);
+    let way = run_any(c);
     WAYS[way as usize].fetch_add(1, Relaxed);
 }
 
 /// Registers at the end of the game's function (the ones it leaves changed).
-fn ret(c: &mut Cpu, eax: u32, ebx: u32, ecx: u32, edx: u32) {
+pub(crate) fn ret(c: &mut Cpu, eax: u32, ebx: u32, ecx: u32, edx: u32) {
     c.r[EAX] = eax;
     c.r[EBX] = ebx;
     c.r[ECX] = ecx;
     c.r[EDX] = edx;
     c.r[ESP] += 4;
+}
+
+/// The version's own function: 1.0's is another (`polygons_v10.rs`).
+fn run_any(c: &mut Cpu) -> Way {
+    if crate::hooks::v10() {
+        crate::polygons_v10::run(c)
+    } else {
+        run(c)
+    }
 }
 
 fn run(c: &mut Cpu) -> Way {
@@ -261,14 +270,14 @@ fn run(c: &mut Cpu) -> Way {
 }
 
 /// A double in memory.
-fn q64(a: u32) -> f64 {
+pub(crate) fn q64(a: u32) -> f64 {
     let m = win32::platform::mem();
     f64::from_bits(m.rd32(a) as u64 | (m.rd32(a + 4) as u64) << 32)
 }
 
 /// fistp qword of an integer's value (rounding does not matter): out of range or NaN gives
 /// the "integer indefinite".
-fn fistp64(x: f64) -> i64 {
+pub(crate) fn fistp64(x: f64) -> i64 {
     if (-9.223_372_036_854_776e18..9.223_372_036_854_776e18).contains(&x) {
         x as i64
     } else {
@@ -628,10 +637,14 @@ fn checked(c: &mut Cpu) {
     before.restore();
     (c.r, c.top, c.st) = (r0.r, r0.top, st0);
     let face = c.r[EAX];
-    let way = run(c);
+    let way = run_any(c);
     WAYS[way as usize].fetch_add(1, Relaxed);
     let ours = MemoryCopy::take();
-    let ro = regs(c);
+    let mut ro = regs(c);
+    if crate::hooks::v10() {
+        // 1.0's: eax..edx left as they come (`polygons_v10.rs`)
+        ro.r[..4].copy_from_slice(&rg.r[..4]);
+    }
     // the stack below esp: the functions' own (not compared)
     let esp = r0.r[ESP];
     let at = game.differ(&ours, esp.saturating_sub(0x10000)..esp, 8);

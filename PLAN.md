@@ -2,7 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next on 1.0: polygons (open: worth it?). Pushed: motorhead_rust ed5eab8, recomp_kit
+Next on 1.0: nothing open (all hooks ported). Pushed: motorhead_rust ed5eab8, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
@@ -55,9 +55,16 @@ link order, many changed, some new or gone.
   the discovery took for a function) was dropped, now it counts as an address. Kit: also into
   recomp_kit.
 - Imports 1.0 needs: VirtualQuery (Watcom's stack check), GetModuleFileNameW, CharUpperBuffA.
-- Open: polygons. 1.0's Render_Polygons (0x43faac) is much changed (1279 lines against 1821,
-  no detail level way, other flags): `polygons.rs` would be a second version of it. The race
-  runs ~200 fps on 1.0 without it (the game and drawing ~3.5 ms a picture).
+- Polygons (2026-11-30): 1.0's Render_Polygons (0x43faac) is its own (1279 lines against
+  1821: no detail level, modes 2/4 with [+1] flag 0x10 the colour bytes only, a list by alpha,
+  the reflection with near points), so `polygons_v10.rs`. Its callers read none of eax..edx
+  after it: the check compares only esi, edi, ebp, esp there. Not written: an object with
+  [+0xa8] (none in the demos). `MOTORHEAD_CHECK_POLYGONS=300` on demo races: 0 differ after
+  the race's start (the first ~40 checks: other threads' counters, 0x4a77a0.., 0x4e74..).
+  Measured (VSync off, no limit, demo races, a window on the 240 Hz screen): 1.0 ~480 fps
+  before, ~560 after; the reference ~720 (another track); the reference without its polygon
+  hook ~600. Measuring: the settings must be VSync off and no limit (the log's "settings:"
+  line), else the display's rate is all one sees.
 - Without them on 1.0: the polygons are the game's own code (slower).
 
 ## Before (2026-11-28): frame rate (issue #1)

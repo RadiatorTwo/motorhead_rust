@@ -19,6 +19,7 @@ mod controls;
 mod project;
 mod fpu;
 mod polygons;
+mod polygons_v10;
 mod graphics;
 mod sound;
 

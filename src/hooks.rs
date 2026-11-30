@@ -69,6 +69,7 @@ const V10: &[Us] = &[
     crate::graphics::RENDERER_CHANGED,
     crate::graphics::SPRINTF,
     crate::project::PROJECT_POINT,
+    crate::polygons::RENDER_POLYGONS,
     crate::frames::RACE_FRAME,
     crate::frames::CLOCK_ADVANCE,
     crate::frames::RACE_DRAW,
