@@ -40,8 +40,8 @@ After that it starts quickly.
 Please leave the CD image where it is. The music in the game comes from the audio tracks on
 the CD, so it is played from the image.
 
-It works with the European PC version of the game. If you have a different version, the program
-tells you so. If something goes wrong, look into `motorhead.log` next to the program.
+It works with the PC versions of the game from Europe and the USA, also with the first
+European CD (version 1.0). If you have a different version, the program tells you so. If something goes wrong, look into `motorhead.log` next to the program.
 
 On Linux you need the usual libraries for sound and gamepads. Every desktop distribution has
 them installed already.
