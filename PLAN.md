@@ -1,6 +1,11 @@
 # PLAN — Motorhead
 
-## Now (2026-11-29): version 1.0 (the first European CD)
+## Now (2026-11-30): version 1.0 (the first European CD)
+
+Next: widescreen on 1.0 (`wide.rs`: 1.0's renderer table is at +0x288, not +0x298; camera
+make 0x41a608 and the Glide scene 0x4bc2f8 to find), then blur, lights visible, the mouse poll
+(graphics::sync), the control options, polygons. Pushed: motorhead_rust f76015c, recomp_kit
+ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
 SHA-256 9dd30386...d481e173; sections AUTO/DGROUP/.bss at 0x401000/0x4a4000/0x4db000) and

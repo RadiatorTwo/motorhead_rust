@@ -74,6 +74,28 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
   `Start-Process -Wait` (a GUI exe, PowerShell does not wait otherwise).
 - Watcom runtime 0x4cde6f: `call +x` over a table, `pop edi; ret` (hooked: `pow10_table`).
 
+## Two versions of motor.exe
+
+- Reference ("EU", built January 1999): the later CDs, the USA one too. Every `Us(0x...)` is
+  its address.
+- "1.0" (first European CD, ReadMe V1.0, built April 1998, SHA-256 `9dd30386...d481e173`):
+  earlier code, AUTO 0x401000, DGROUP 0x4a4000, .bss 0x4db000. Supported since 2026-11-29:
+  `data/map-v10.txt` (made by `rtools vermatch`), `data/pairs-v10.txt` (pairs checked by hand,
+  they win), only the hooks in `hooks::V10` run there, `hooks::v10()` for differences
+  (players 0x2ab4 apart, statics, its own `sound.rs`). Status and what is open: PLAN.md "Now".
+- Porting one more hook to 1.0 (the way it went each time):
+  1. Get both EXEs (scratchpad, never into the repo): `rtools iso <image.bin> --extract d`,
+     then `rtools iscab d/MOTOR/DISK1/DATA1.CAB --extract c` (motor.exe in "Program
+     Executable Files"). The reference from `game_images/Motorhead (USA)` (Track 01).
+  2. `rtools dis <exe> all > file` for both; find the function in 1.0 by its pattern (an
+     import it calls, a constant, a caller), compare both side by side.
+  3. Check every data address the hook uses (vermatch's data votes can be a field off),
+     write function and data pairs into `data/pairs-v10.txt`, then
+     `rtools vermatch ref.exe new.exe --seeds us.txt --pairs data/pairs-v10.txt > data/map-v10.txt`
+     (us.txt: every `Us(0x...)` of src, one per line; it reports each as same/changed/not found).
+  4. Add the hook to `hooks::V10`, test on 1.0 (game_files holds the 1.0 image now) and make sure
+     the reference still works.
+
 ## How it works (this game's own)
 
 - `src/frames.rs` the race at 60 Hz logic, pictures between logic frames (0x4775d8 drawn
