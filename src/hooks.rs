@@ -73,6 +73,7 @@ const V10: &[Us] = &[
     crate::frames::CLOCK_ADVANCE,
     crate::frames::RACE_DRAW,
     crate::wide::SCENE,
+    LIGHTS_VISIBLE,
     crate::pad::CONTROL_VALUE,
     crate::controls::JOY_POLL,
 ];

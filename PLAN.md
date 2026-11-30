@@ -2,7 +2,7 @@
 
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
-Next on 1.0: lights visible, the mouse poll
+Next on 1.0: the mouse poll
 (graphics::sync), the control options, polygons. Pushed: motorhead_rust 4c22992, recomp_kit
 ec9f6bf. How to port a hook: CLAUDE.md "Two versions of motor.exe".
 
@@ -42,6 +42,7 @@ link order, many changed, some new or gone.
   copy 0x77a340 (vermatch said 0x77a33c), Camera_Make 0x40b5e4 (vermatch said 0x40aa0c).
   Widescreen works on 1.0 (2026-11-30, the demo race at 1920x1080). Blur too (its
   grConstantColorValue returns 0x48c905 and 0x48ea5a, the scene's other way 0x48e964).
+  Lights visible too (0x48e8a4, the same code, its depth scale at 0x4d8f16).
 - `rtools vermatch`: a hand pair that is a function start on one side only (a return address
   the discovery took for a function) was dropped, now it counts as an address. Kit: also into
   recomp_kit.
@@ -49,7 +50,7 @@ link order, many changed, some new or gone.
 - Open, one by one (1.0 address from `vermatch`, check the code before enabling):
   mouse poll (graphics::sync, music again), controls (key name, menu step, find files,
   the options screen and its assignment state: `assigning()` false on 1.0),
-  lights visible, polygons (changed: render, light normal/shade, clip near), path
+  polygons (changed: render, light normal/shade, clip near), path
   nearest, pow10 table (not in 1.0's runtime?).
 - Without them on 1.0: keyboard and the game's joystick only.
 

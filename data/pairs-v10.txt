@@ -8,6 +8,8 @@
 4bebcc 48e964   # Glide 3D scene, its other way ([0x739a60] & 0x40)
 4bc497 48c905   # in the scene: after the blur's grConstantColorValue
 4becc4 48ea5a   # in its other way: the same
+4be458 48e8a4   # Glide_LightsVisible
+451064 43a704   # the lights' list
 4babac 48a7fc   # the clock in ms
 7e9f9c 758010   # the clock (double)
 739f7c 704e48   # the race's time step
@@ -27,3 +29,5 @@
 80b9c8 77a340   # Glide's copy of the view
 77d95c 73656c   # the renderer
 505eb0 4d9f24   # Glide's renderer table
+52107c 4ebf78   # the first light
+504dd0 4d8f16   # the lights' depth scale (65536.0, unaligned in 1.0)
