@@ -27,7 +27,8 @@ bottom by the triangle's half; `View::Scaled`), row "HUD size" 100..200% (regist
 +0xa0: Lap, Lap Ever, Race Ever) grow by it too, centred, around the top / middle / bottom by
 their third (`HudPart::Middle`, one place for the whole call). The dashboard's middle parts
 (Wrong way!) too, each triangle by its box (a quad's two triangles have the same). Seen: the
-countdown and Wrong way 1.5x (a scripted wrong-way drive, 1.0). Seen on 1.0 (rec1, 1280x720). To check: the reference in a race (statically the
+countdown and Wrong way 1.5x (a scripted wrong-way drive, 1.0). Released as v0.7.2; the Glide part
+(`hud_part`, `View::Scaled`) taken over into recomp_kit 2770c06. Seen on 1.0 (rec1, 1280x720). To check: the reference in a race (statically the
 same: 0x422af8 draws speed, times and map).
 
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
