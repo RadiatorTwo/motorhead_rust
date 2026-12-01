@@ -22,9 +22,11 @@
 //! The dashboard (speed and gear at the top left, times, lap and place at the top right, the
 //! map at the bottom right) is one call, Glide's +0x94 (`DASHBOARD`, issue #10): in it each
 //! triangle wholly in the screen's left or right third goes to the frame's edge
-//! (`glide::hud_each`), drawn larger around its corner (top or bottom by its half) by the HUD
-//! size (registry `HudSize`, percent, 150 by default; also in a 4:3 frame). The rest of the HUD
-//! (countdown, race menu, names over the cars) stays in the middle as it was.
+//! (`glide::hud_part`, `HudPart::Corners`; its middle parts, Wrong way, centred), drawn larger around its corner (top or bottom by its half) by the HUD
+//! size (registry `HudSize`, percent, 150 by default; also in a 4:3 frame). The countdown and
+//! the lap messages (`MESSAGES`) grow by it too, centred across, around the screen's top,
+//! middle or bottom by their third (`HudPart::Middle`). The race menu has its own size
+//! (`race_menu.rs`); the names over the cars stay as they are (they follow the cars).
 //!
 //! On by default; the settings menu (F10, page Display) switches them.
 
@@ -33,7 +35,7 @@ use recomp::ver::Us;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use win32::platform::glide::{self, View};
+use win32::platform::glide::{self, HudPart, View};
 use win32::platform::setting::Setting;
 use win32::platform::{guest_call, mem};
 
@@ -213,15 +215,37 @@ pub const DASHBOARD: Us = Us(0x4be268);
 
 /// The dashboard: its parts at the frame's edges when it is wide, larger by the HUD size.
 pub fn dashboard(c: &mut Cpu) {
-    let scale = hud_size() as f32 / 100.0;
     let edges = HUD_EDGES.get() && wide_now();
-    let each = (edges || scale != 1.0) && glide_renderer();
-    if each {
-        glide::hud_each(Some((edges, scale)));
+    hud_part(c, DASHBOARD, HudPart::Corners { edges }, edges);
+}
+
+/// Glide's countdown (+0x98, 1.0: +0x94: its picture n at the top middle, 0x422a84) and the
+/// lap messages (+0x9c, +0xa0: Lap, Lap Ever, Race Ever and their times; 0x423b80, 0x423930).
+pub const MESSAGES: [Us; 3] = [Us(0x4be310), Us(0x4be318), Us(0x4be338)];
+
+pub fn countdown(c: &mut Cpu) {
+    hud_part(c, MESSAGES[0], HudPart::Middle, false);
+}
+
+pub fn lap_message(c: &mut Cpu) {
+    hud_part(c, MESSAGES[1], HudPart::Middle, false);
+}
+
+pub fn record_message(c: &mut Cpu) {
+    hud_part(c, MESSAGES[2], HudPart::Middle, false);
+}
+
+/// Runs the game's `f` as `part` of the HUD, larger by the HUD size (and placed anyway when
+/// `placed`).
+fn hud_part(c: &mut Cpu, f: Us, part: HudPart, placed: bool) {
+    let scale = hud_size() as f32 / 100.0;
+    let on = (placed || scale != 1.0) && glide_renderer();
+    if on {
+        glide::hud_part(Some((part, scale)));
     }
-    call_original(c, DASHBOARD.at());
-    if each {
-        glide::hud_each(None);
+    call_original(c, f.at());
+    if on {
+        glide::hud_part(None);
     }
 }
 

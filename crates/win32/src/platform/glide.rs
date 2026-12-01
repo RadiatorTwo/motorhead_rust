@@ -267,9 +267,8 @@ struct Glide {
     /// the vertices' coordinate space
     space: (u32, u32),
     view: View,
-    /// each HUD triangle placed in the frame by itself (`hud_each`): the corners' parts at
-    /// the frame's edges or not, their scale; the view before
-    hud_each: Option<(bool, f32, View)>,
+    /// a part of the HUD being drawn, placed and scaled by itself (`hud_part`)
+    hud: Option<HudDraw>,
     /// the rows (screen pixels from the top, from..to) the triangles that follow are cut to,
     /// besides the clip window (`set_rows`)
     rows: Option<(i32, i32)>,
@@ -1145,7 +1144,7 @@ impl Glide {
                 target,
                 space: (w, h),
                 view: View::Full,
-                hud_each: None,
+                hud: None,
                 rows: None,
                 color,
                 ms: None,
@@ -1303,32 +1302,56 @@ impl Glide {
         )
     }
 
-    /// A HUD triangle's place (`hud_each`): wholly in the screen's left or right third it
-    /// belongs to that side's corner (top or bottom by its half), drawn `scale` times larger
-    /// around the corner, which is at the frame's edge with `edges`, else at the 4:3 middle's;
-    /// the rest in the view `base` as it was.
-    fn place_hud(&mut self, gl: &glow::Context, verts: &[u32], edges: bool, scale: f32, base: View) {
+    /// A HUD triangle's place (`hud_part`), `scale` times larger around a point. Its box
+    /// decides (both triangles of a quad have the same one):
+    /// - `Corners`: a triangle wholly in the screen's left or right third belongs to that
+    ///   side's corner (top or bottom by its half), at the frame's edge with `edges`, else at
+    ///   the 4:3 middle's; the others are centred across, around the screen's top, middle or
+    ///   bottom by the third their middle is in.
+    /// - `Middle`: the part's first triangle places all of it, as the middle ones above.
+    fn place_hud(&mut self, gl: &glow::Context, verts: &[u32]) {
+        let Some(hud) = self.hud else { return };
+        if hud.placed {
+            return;
+        }
         let m = mem();
         let (w, h) = (self.space.0 as f32, self.space.1 as f32);
-        let p = |v: u32| (f32::from_bits(m.rd32(v)), f32::from_bits(m.rd32(v + 4)));
-        let (lo, hi, y) = verts.iter().fold((f32::MAX, f32::MIN, 0.0), |(lo, hi, y), &v| {
-            let (vx, vy) = p(v);
-            (lo.min(vx), hi.max(vx), y + vy / verts.len() as f32)
-        });
-        let cx = if hi < w / 3.0 {
-            0.0
-        } else if lo > w * 2.0 / 3.0 {
-            1.0
-        } else {
-            0.5
+        let ([lo, hi], [top, bottom]) = verts.iter().fold(
+            ([f32::MAX, f32::MIN], [f32::MAX, f32::MIN]),
+            |([lo, hi], [top, bottom]), &v| {
+                let (x, y) = (f32::from_bits(m.rd32(v)), f32::from_bits(m.rd32(v + 4)));
+                ([lo.min(x), hi.max(x)], [top.min(y), bottom.max(y)])
+            },
+        );
+        let y = (top + bottom) / 2.0;
+        let scale = hud.scale;
+        let middle = View::Scaled {
+            at: 0.5,
+            corner: (0.5, (y / h * 3.0).floor().clamp(0.0, 2.0) / 2.0),
+            scale,
         };
-        let view = if cx == 0.5 {
-            base
-        } else {
-            View::Scaled {
-                at: if edges { cx } else { 0.5 },
-                corner: (cx, if y < h / 2.0 { 0.0 } else { 1.0 }),
-                scale,
+        let view = match hud.part {
+            HudPart::Corners { edges } => {
+                let cx = if hi < w / 3.0 {
+                    0.0
+                } else if lo > w * 2.0 / 3.0 {
+                    1.0
+                } else {
+                    0.5
+                };
+                if cx == 0.5 {
+                    middle
+                } else {
+                    View::Scaled {
+                        at: if edges { cx } else { 0.5 },
+                        corner: (cx, if y < h / 2.0 { 0.0 } else { 1.0 }),
+                        scale,
+                    }
+                }
+            }
+            HudPart::Middle => {
+                self.hud = Some(HudDraw { placed: true, ..hud });
+                middle
             }
         };
         if self.view != view {
@@ -1770,8 +1793,8 @@ impl Glide {
                 return;
             }
         }
-        if let Some((edges, scale, base)) = self.hud_each {
-            self.place_hud(gl, verts, edges, scale, base);
+        if self.hud.is_some() {
+            self.place_hud(gl, verts);
         }
         if mode != self.batch_mode {
             self.flush(gl);
@@ -3037,20 +3060,40 @@ pub fn set_rows(rows: Option<(i32, i32)>) {
     });
 }
 
-/// With `Some((edges, scale))`, each HUD triangle is placed by itself (`Glide::place_hud`): for
-/// a part of the HUD whose elements all lie in the screen's corners or its middle third (a
-/// dashboard); the view must be `Full` or `Hud`. `None`: the view as before.
-pub fn hud_each(each: Option<(bool, f32)>) {
+/// How a part of the HUD is placed in the frame (`hud_part`, `Glide::place_hud`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum HudPart {
+    /// elements in the screen's corners (a dashboard), each triangle by itself; `edges`: at the
+    /// frame's edges
+    Corners { edges: bool },
+    /// one element across the middle (a message), placed by its first triangle
+    Middle,
+}
+
+#[derive(Clone, Copy)]
+struct HudDraw {
+    part: HudPart,
+    scale: f32,
+    /// the view before
+    base: View,
+    /// placed already (`Middle`)
+    placed: bool,
+}
+
+/// With `Some((part, scale))`, what follows is drawn as that part of the HUD, `scale` times
+/// larger (`Glide::place_hud`); only while the view is `Full` or `Hud`. `None`: the view as
+/// before.
+pub fn hud_part(part: Option<(HudPart, f32)>) {
     with(|g, gl| {
-        if let Some((_, _, view)) = g.hud_each.take() {
-            if g.view != view {
+        if let Some(hud) = g.hud.take() {
+            if g.view != hud.base {
                 g.flush(gl);
-                g.view = view;
+                g.view = hud.base;
             }
         }
-        if let Some((edges, scale)) = each {
+        if let Some((part, scale)) = part {
             if matches!(g.view, View::Full | View::Hud(_)) {
-                g.hud_each = Some((edges, scale, g.view));
+                g.hud = Some(HudDraw { part, scale, base: g.view, placed: false });
             }
         }
     });
