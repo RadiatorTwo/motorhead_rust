@@ -119,6 +119,9 @@ pub enum View {
     Tall(f32),
     /// a 4:3 part: 0 at the left edge, 0.5 centred, 1 at the right edge
     Hud(f32),
+    /// `Hud(at)` `scale` times larger around its corner `corner` (x, y: 0 left / top, 1 right /
+    /// bottom)
+    Scaled { at: f32, corner: (f32, f32), scale: f32 },
     /// split screen: a 4:3 HUD whose left (or right) half is centred in the left (right)
     /// player's half of the frame, and cut to it
     Half(bool),
@@ -264,6 +267,9 @@ struct Glide {
     /// the vertices' coordinate space
     space: (u32, u32),
     view: View,
+    /// each HUD triangle placed in the frame by itself (`hud_each`): the corners' parts at
+    /// the frame's edges or not, their scale; the view before
+    hud_each: Option<(bool, f32, View)>,
     /// the rows (screen pixels from the top, from..to) the triangles that follow are cut to,
     /// besides the clip window (`set_rows`)
     rows: Option<(i32, i32)>,
@@ -1139,6 +1145,7 @@ impl Glide {
                 target,
                 space: (w, h),
                 view: View::Full,
+                hud_each: None,
                 rows: None,
                 color,
                 ms: None,
@@ -1296,6 +1303,40 @@ impl Glide {
         )
     }
 
+    /// A HUD triangle's place (`hud_each`): wholly in the screen's left or right third it
+    /// belongs to that side's corner (top or bottom by its half), drawn `scale` times larger
+    /// around the corner, which is at the frame's edge with `edges`, else at the 4:3 middle's;
+    /// the rest in the view `base` as it was.
+    fn place_hud(&mut self, gl: &glow::Context, verts: &[u32], edges: bool, scale: f32, base: View) {
+        let m = mem();
+        let (w, h) = (self.space.0 as f32, self.space.1 as f32);
+        let p = |v: u32| (f32::from_bits(m.rd32(v)), f32::from_bits(m.rd32(v + 4)));
+        let (lo, hi, y) = verts.iter().fold((f32::MAX, f32::MIN, 0.0), |(lo, hi, y), &v| {
+            let (vx, vy) = p(v);
+            (lo.min(vx), hi.max(vx), y + vy / verts.len() as f32)
+        });
+        let cx = if hi < w / 3.0 {
+            0.0
+        } else if lo > w * 2.0 / 3.0 {
+            1.0
+        } else {
+            0.5
+        };
+        let view = if cx == 0.5 {
+            base
+        } else {
+            View::Scaled {
+                at: if edges { cx } else { 0.5 },
+                corner: (cx, if y < h / 2.0 { 0.0 } else { 1.0 }),
+                scale,
+            }
+        };
+        if self.view != view {
+            self.flush(gl);
+            self.view = view;
+        }
+    }
+
     /// The view's rectangle in the target (x, y from the top, w, h) and the columns it is cut to.
     fn view_rect(&self) -> ([f32; 4], (f32, f32)) {
         let (tw, th) = (self.target.0 as f32, self.target.1 as f32);
@@ -1304,6 +1345,15 @@ impl Glide {
             View::Full => ([0.0, 0.0, tw, th], (0.0, tw)),
             View::Tall(s) => ([0.0, th * (1.0 - s) / 2.0, tw, th * s], (0.0, tw)),
             View::Hud(at) => ([(tw - w43) * at, 0.0, w43, th], (0.0, tw)),
+            View::Scaled { at, corner: (cx, cy), scale } => (
+                [
+                    (tw - w43) * at + cx * w43 * (1.0 - scale),
+                    cy * th * (1.0 - scale),
+                    w43 * scale,
+                    th * scale,
+                ],
+                (0.0, tw),
+            ),
             View::Half(false) => ([tw / 4.0 - w43 / 4.0, 0.0, w43, th], (0.0, tw / 2.0)),
             View::Half(true) => ([tw * 0.75 - w43 * 0.75, 0.0, w43, th], (tw / 2.0, tw)),
         }
@@ -1719,6 +1769,9 @@ impl Glide {
             if self.cull == 1 && area < 0.0 || self.cull == 2 && area > 0.0 {
                 return;
             }
+        }
+        if let Some((edges, scale, base)) = self.hud_each {
+            self.place_hud(gl, verts, edges, scale, base);
         }
         if mode != self.batch_mode {
             self.flush(gl);
@@ -2980,6 +3033,25 @@ pub fn set_rows(rows: Option<(i32, i32)>) {
         if rows != g.rows {
             g.flush(gl);
             g.rows = rows;
+        }
+    });
+}
+
+/// With `Some((edges, scale))`, each HUD triangle is placed by itself (`Glide::place_hud`): for
+/// a part of the HUD whose elements all lie in the screen's corners or its middle third (a
+/// dashboard); the view must be `Full` or `Hud`. `None`: the view as before.
+pub fn hud_each(each: Option<(bool, f32)>) {
+    with(|g, gl| {
+        if let Some((_, _, view)) = g.hud_each.take() {
+            if g.view != view {
+                g.flush(gl);
+                g.view = view;
+            }
+        }
+        if let Some((edges, scale)) = each {
+            if matches!(g.view, View::Full | View::Hud(_)) {
+                g.hud_each = Some((edges, scale, g.view));
+            }
         }
     });
 }

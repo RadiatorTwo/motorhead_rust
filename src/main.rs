@@ -141,9 +141,9 @@ impl Game for MyGame {
                     options::anti_aliasing(),
                     options::textures(),
                     options::frame_rate_display(),
-                    wide::option(),
                 ]
                 .into_iter()
+                .chain(wide::options())
                 .chain(frames::options())
                 .collect(),
             },

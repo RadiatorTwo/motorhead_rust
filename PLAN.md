@@ -15,6 +15,17 @@ The race's menu 1.5x larger (`race_menu.rs`, the user: hard to read): its two te
 (known by their return addresses, 1.0's own) get the text scale 1.5 and their place 1.5x away
 from the middle. Seen on the reference; 1.0 checked in its code only (same loop at 0x45d024).
 
+Issue #10 (2026-12-01, the HUD to the window's aspect): in a wide race the dashboard (speed,
+gear, times, lap, place, map) goes to the window's edges. It is one call, Glide's +0x94
+(0x4be268 -> 0x422af8; 1.0 +0x90 0x48e6b4 -> 0x413008): in it each triangle wholly in the
+screen's left third goes to the frame's left edge, wholly in its right third to the right edge
+(`glide::hud_each`, `wide::dashboard`). The rest of the HUD (countdown, race menu, names over
+the cars) stays in the 4:3 middle. F10 page Display row "HUD at the edges" (registry
+`HudEdges`, on). Larger too: each corner's part drawn larger around its corner (top or
+bottom by the triangle's half; `View::Scaled`), row "HUD size" 100..200% (registry `HudSize`,
+150 by default; also at 4:3). Seen on 1.0 (rec1, 1280x720). To check: the reference in a race (statically the
+same: 0x422af8 draws speed, times and map).
+
 The first European CD (ReadMe V1.0) has an earlier `motor.exe` (built April 1998, 940 544 bytes,
 SHA-256 9dd30386...d481e173; sections AUTO/DGROUP/.bss at 0x401000/0x4a4000/0x4db000) and
 fewer files (8 tracks, no a3dapi.dll, no phong/ref .iff). The later CDs (USA too) have the

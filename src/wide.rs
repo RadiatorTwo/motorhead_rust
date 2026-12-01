@@ -19,26 +19,53 @@
 //! cars are projected with them and land where the stretched 3D shows the cars). 1.0's table
 //! entries are 4 earlier (+0x2c, +0x30, +0x64).
 //!
-//! On by default; the settings menu (F10, page Display) switches it.
+//! The dashboard (speed and gear at the top left, times, lap and place at the top right, the
+//! map at the bottom right) is one call, Glide's +0x94 (`DASHBOARD`, issue #10): in it each
+//! triangle wholly in the screen's left or right third goes to the frame's edge
+//! (`glide::hud_each`), drawn larger around its corner (top or bottom by its half) by the HUD
+//! size (registry `HudSize`, percent, 150 by default; also in a 4:3 frame). The rest of the HUD
+//! (countdown, race menu, names over the cars) stays in the middle as it was.
+//!
+//! On by default; the settings menu (F10, page Display) switches them.
 
 use recomp::rt::{Cpu, EAX, call_original};
 use recomp::ver::Us;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use win32::platform::glide::{self, View};
 use win32::platform::setting::Setting;
 use win32::platform::{guest_call, mem};
 
 static WIDE: Setting = Setting::new("Widescreen", "WIDE", true);
+static HUD_EDGES: Setting = Setting::new("HudEdges", "HUD_EDGES", true);
 
-/// The settings menu's row.
-pub fn option() -> win32::platform::options::Row {
-    win32::platform::options::Row::on_off(
-        "Widescreen",
-        "Races as wide as the window, the HUD in the middle",
-        || WIDE.get(),
-        |on| WIDE.set(on),
-    )
+/// The settings menu's rows.
+pub fn options() -> [win32::platform::options::Row; 3] {
+    use win32::platform::options::Row;
+    [
+        Row::on_off(
+            "Widescreen",
+            "Races as wide as the window",
+            || WIDE.get(),
+            |on| WIDE.set(on),
+        ),
+        Row::on_off(
+            "HUD at the edges",
+            "Widescreen: speed, times and map at the window's edges (off: in the 4:3 middle)",
+            || HUD_EDGES.get(),
+            |on| HUD_EDGES.set(on),
+        ),
+        Row::choice(
+            "HUD size",
+            "Speed, times and map larger, each from its corner",
+            || {
+                let cur = HUD_SIZES.iter().position(|&v| v == hud_size()).unwrap_or(0);
+                (HUD_SIZES.iter().map(|v| format!("{v}%")).collect(), cur)
+            },
+            |k| set_hud_size(HUD_SIZES[k]),
+        ),
+    ]
 }
 
 /// The camera, the view the race's drawing copies it to and Glide's copy of that.
@@ -177,4 +204,47 @@ fn put_back() {
             m.wr32(copy + o, m.rd32(cam + o));
         }
     }
+}
+
+
+/// Glide's dashboard entry (the renderer's +0x94, 1.0: +0x90): draws speed, gear, times, lap,
+/// place and map (0x422af8).
+pub const DASHBOARD: Us = Us(0x4be268);
+
+/// The dashboard: its parts at the frame's edges when it is wide, larger by the HUD size.
+pub fn dashboard(c: &mut Cpu) {
+    let scale = hud_size() as f32 / 100.0;
+    let edges = HUD_EDGES.get() && wide_now();
+    let each = (edges || scale != 1.0) && glide_renderer();
+    if each {
+        glide::hud_each(Some((edges, scale)));
+    }
+    call_original(c, DASHBOARD.at());
+    if each {
+        glide::hud_each(None);
+    }
+}
+
+/// The HUD sizes offered, in percent.
+const HUD_SIZES: [u32; 5] = [100, 125, 150, 175, 200];
+
+/// The dashboard's size in percent (registry `HudSize`; 0: not read yet).
+static HUD_SIZE: AtomicU32 = AtomicU32::new(0);
+
+fn hud_size() -> u32 {
+    let v = HUD_SIZE.load(Ordering::Relaxed);
+    if v != 0 {
+        return v;
+    }
+    let v = win32::platform::advapi32::value("", "HudSize")
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?)))
+        .filter(|v| HUD_SIZES.contains(v))
+        .unwrap_or(150);
+    HUD_SIZE.store(v, Ordering::Relaxed);
+    v
+}
+
+fn set_hud_size(v: u32) {
+    HUD_SIZE.store(v, Ordering::Relaxed);
+    win32::platform::advapi32::set_value("", "HudSize", 4, &v.to_le_bytes());
 }
