@@ -33,12 +33,17 @@ is not part of this project. You need your own CD.
    to `motorhead.exe`, or into the `game_files` folder.
 3. Start `motorhead.exe`. On Linux, run `./motorhead` in its folder.
 
+Or start `motorhead-launcher.exe` (Linux: `./motorhead-launcher`): there you pick the CD
+image, change the port's settings before the game starts (the same as in F10), back up and
+restore the game's settings, and press Play. The CD image (pick the .cue or a .bin next to
+it) can be anywhere then.
+
 The first start takes a moment. The game is installed from your CD image into
 `game_files/Motorhead`, the videos go to `game_files/Movies`, and the game is translated once.
 After that it starts quickly.
 
-Please leave the CD image where it is. The music in the game comes from the audio tracks on
-the CD, so it is played from the image.
+The music comes from the audio tracks on the CD: at the first start they are converted once
+to Ogg Vorbis files in `game_files/Music`. After that the image is no longer needed.
 
 It works with the PC versions of the game from Europe and the USA, also with the first
 European CD (version 1.0). If you have a different version, the program tells you so. If something goes wrong, look into `motorhead.log` next to the program.
@@ -120,7 +125,11 @@ tell us if you find a problem.
 ```
 cargo build --release
 cargo run --release -- path/to/motor.exe
+cargo build --release --manifest-path launcher/Cargo.toml
 ```
+
+The launcher is a workspace of its own (its window library stays out of the game's build):
+copy `launcher/target/release/motorhead-launcher` next to `motorhead`.
 
 Without a path, the program looks for the game in `game_files`, just like the release does.
 `cargo test --release` runs the tests and needs no game files. Notes on how everything works

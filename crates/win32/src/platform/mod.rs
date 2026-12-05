@@ -1133,6 +1133,12 @@ pub fn game_dir() -> &'static Path {
     GAME_DIR.get().expect("game folder not set")
 }
 
+/// Outside the game (the launcher, which edits its settings): the game folder, once. False
+/// when another one was set before.
+pub fn set_game_dir(dir: PathBuf) -> bool {
+    GAME_DIR.set(dir).is_ok()
+}
+
 /// One path below `root`, matching each part case-insensitively against what exists.
 fn host_path_in(root: &Path, parts: &[&str]) -> PathBuf {
     let mut p = root.to_path_buf();

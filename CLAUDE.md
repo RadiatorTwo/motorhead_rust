@@ -30,8 +30,14 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
   freely, with a test for the lifter (`crates/recomp/tests/`). recomp_kit's docs/GUIDE.md is
   the way through a new port, docs/LESSONS.md the known traps. A fix that other games need
   too: also into recomp_kit (ask the user).
-- `src/main.rs`: `Identity` (names, paths, registry key, CD) and `impl Game` (functions,
-  self-modifying code, hooks, extensions).
+- `src/lib.rs`: `Identity` (names, paths, registry key, CD) and `impl Game` (functions,
+  self-modifying code, hooks, extensions), `GAME`; `src/main.rs` runs it.
+- `launcher/`: recomp_kit's launcher (`crates/launcher`, egui; install from a CD image, the
+  F10 pages outside the game, backups, Play), a workspace of its own:
+  `cargo build --release --manifest-path launcher/Cargo.toml`. Its look (`launcher/src/look.rs`)
+  is the port's own racing look (graphite, slanted tabs, amber, a chequered strip), never the
+  game's menus: their pictures, colours and motifs belong to the game's makers (licence). Option rows that need
+  the running game: `Row::run_only`.
 - `src/hooks.rs`: game functions replaced by Rust (`call_original` runs the game's own).
 - `data/symbols.txt`: what we know about the game's functions and data, by address.
 - Switches (prefix `MOTORHEAD_`): `TRACE_API=1` every import call, `TRACE_MSG=1` window
@@ -45,8 +51,8 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
 - CD (`game_files/Motorhead.bin/.cue`, Mode1/2352 + 10 audio tracks, volume `Motorhead`):
   `Motor/disk1/data1.cab` (InstallShield 5: groups Data, Program Executable Files = motor.exe,
   Spawned = motorm.exe, the Mplayer version), `Movies/movies.pak` (Smacker videos, read from
-  the CD: `game_files/Movies/movies.pak`), CD audio tracks 2-11 (music, `cdaudio.rs` reads
-  the .cue). Install layout: motor.exe next to Cars, Data, Demos, Game, League, Sounds,
+  the CD: `game_files/Movies/movies.pak`), CD audio tracks 2-11 (music: taken once from the .cue
+  as Ogg Vorbis into `game_files/Music`, `win32::music`; `cdaudio.rs` plays these). Install layout: motor.exe next to Cars, Data, Demos, Game, League, Sounds,
   Tracks, SMACKW32.DLL, a3dapi.dll. Settings in `game\MotorHead.CFG` (made at first start).
 - `motor.exe` (1 081 344 bytes, SHA-256 `c27411fd...4d7a1c`): **Watcom C** (BEGTEXT 0x410000,
   DGROUP 0x4d0000, .bss 0x510000 without raw data; all virtual sizes 0), no debug names.

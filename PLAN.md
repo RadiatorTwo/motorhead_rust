@@ -1,5 +1,24 @@
 # PLAN — Motorhead
 
+## Launcher (2026-12-05)
+
+recomp_kit's launcher (kit 8407eb6 + 221e0f2) taken over: `crates/launcher` copied, the game
+crate a library (`src/lib.rs`, `GAME`), `launcher/` a workspace of its own, built and packaged
+by the release workflow. win32 got what it needs (as in the kit): `setup::found_image /
+install_image / installed`, `platform::set_game_dir`, `Row::run_only / saved_choices /
+choose_saved`, `options::window_sizes`, `splash::set_listener`. Its look (`launcher/src/look.rs`)
+is the port's own (graphite, faint diagonal weave, slanted tabs and buttons, amber for what is
+chosen, a chequered strip under the title, an amber double chevron as icon). A first look
+after the game's main menu was dropped (the user: too close to the real menu, licence trouble):
+no colours or motifs of the game's menus. Checked by screenshot.
+
+CD music as Ogg Vorbis (kit a0e78b5, applied here; cdaudio's tracks/parse by hand): at the
+launcher's install and at every start while it is missing, `setup::music` converts the .cue's
+audio tracks once into `game_files/Music` (`trackNN.ogg`, `tracks.txt`); `cdaudio.rs` plays
+only these. Tested: install from the launcher with an image outside `game_files` (USA .bin):
+10 tracks, ~45 MB, the game played track 3 from them. Not checked yet: Play from the launcher,
+the Linux build in CI (vorbis_rs builds C code).
+
 ## Now (2026-11-30): version 1.0 (the first European CD)
 
 Next on 1.0: nothing open (all hooks ported). Pushed: motorhead_rust 2e75b79, recomp_kit

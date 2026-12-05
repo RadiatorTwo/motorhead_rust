@@ -1,0 +1,22 @@
+[package]
+name = "motorhead-launcher"
+description = "Launcher for Motorhead in Rust: installation, settings, backups"
+# the game's version (shown in the launcher's header)
+version = "0.7.2"
+edition = "2024"
+license = "MIT"
+
+# its own workspace: egui's dependencies never mix with the game's
+[workspace]
+
+[[bin]]
+name = "motorhead-launcher"
+path = "src/main.rs"
+
+[dependencies]
+motorhead = { path = ".." }
+# the framework's launcher, copied from recomp_kit (its look is this crate's: look.rs)
+launcher = { path = "../crates/launcher" }
+
+[profile.release]
+strip = true
