@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use win32::platform::options::{Bound, Row};
 use win32::platform::setting::Setting;
-use win32::platform::{advapi32, dinput, mem};
+use win32::platform::{advapi32, centring, dinput, mem};
 
 /// The game's question for one task (see the module's head).
 pub const CONTROL_VALUE: Us = Us(0x43bd60);
@@ -274,6 +274,23 @@ pub fn options() -> Vec<Row> {
             advapi32::set_value("", "WheelTurn", 4, &WHEEL_TURNS[k].to_le_bytes());
         },
     );
+    let centring = Row::choice(
+        "Wheel centring",
+        "How strongly the wheel is pulled back to its middle",
+        || {
+            let cur = centring::STRENGTHS
+                .iter()
+                .position(|&v| v == centring::strength());
+            (
+                centring::STRENGTHS
+                    .iter()
+                    .map(|&v| if v == 0 { "Off".into() } else { format!("{v}%") })
+                    .collect(),
+                cur.unwrap_or(0),
+            )
+        },
+        |k| centring::set_strength(centring::STRENGTHS[k]),
+    );
     let wheel = [
         (
             dinput::STEERING,
@@ -336,7 +353,7 @@ pub fn options() -> Vec<Row> {
         })
         .chain([dead, ff, road])
         .chain(wheel)
-        .chain([turn])
+        .chain([turn, centring])
         .collect()
 }
 
