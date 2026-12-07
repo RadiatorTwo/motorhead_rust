@@ -122,7 +122,11 @@ pub fn race_frame(c: &mut Cpu) {
         // a recording's start: the whole game saved, or loaded in a replay
         input_clock::start(c);
     }
-    LOGIC.frame(|| picture(c), &PACER, pace(VSYNC.get()).period);
+    if locked(VSYNC.get()) {
+        LOGIC.step();
+    } else {
+        LOGIC.frame(|| picture(c), &PACER, pace(VSYNC.get()).period);
+    }
     *LAST.lock().unwrap() = Some(Instant::now());
     input_clock::logic_frame(LOGIC.frame_time());
     FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -169,7 +173,12 @@ pub fn race_draw(c: &mut Cpu) {
     if !PICTURE.load(Ordering::Relaxed) {
         crate::pictures::noted(FRAME.load(Ordering::Relaxed));
     }
-    let alpha = LOGIC.alpha(PACER.next_shown());
+    // locked to the display: each picture the newest frame as it is
+    let alpha = if locked(VSYNC.get()) {
+        None
+    } else {
+        LOGIC.alpha(PACER.next_shown())
+    };
     crate::pictures::draw(alpha, || {
         crate::wide::race_draw(c, |c| call_original(c, RACE_DRAW.at()))
     });
@@ -257,7 +266,10 @@ pub fn options() -> [Row; 2] {
                     FPS_NONE => "Unlimited".into(),
                     n => n.to_string(),
                 };
-                let cur = FPS_CHOICES.iter().position(|&n| n == fps_limit()).unwrap_or(0);
+                let cur = FPS_CHOICES
+                    .iter()
+                    .position(|&n| n == fps_limit())
+                    .unwrap_or(0);
                 (FPS_CHOICES.iter().map(|&n| text(n)).collect(), cur)
             },
             |k| set_fps_limit(FPS_CHOICES[k]),
@@ -279,9 +291,8 @@ struct Pace {
 /// refreshes), and everything without vsync.
 fn pace(vsync: bool) -> Pace {
     // the window's display (the compositor's rate can be another display's)
-    let hz = win32::platform::window::refresh_hz().or_else(|| {
-        win32::platform::window::vblank().map(|(_, p)| 1.0 / p.as_secs_f64())
-    });
+    let hz = win32::platform::window::refresh_hz()
+        .or_else(|| win32::platform::window::vblank().map(|(_, p)| 1.0 / p.as_secs_f64()));
     let secs = |s: f64| Duration::from_secs_f64(s);
     let limit = fps_limit();
     if !vsync {
@@ -342,6 +353,17 @@ fn pace(vsync: bool) -> Pace {
     }
 }
 
+/// The display's refresh rate near the logic's (a 60 Hz display may say 59 for 59.94).
+const LOCK_HZ: std::ops::RangeInclusive<f64> = 58.5..=61.5;
+
+/// Vsync on a display of about the logic's rate: a logic frame each refresh, paced by the
+/// swap, no pictures between (issue #14). The logic by our clock beside the display's had a
+/// picture now and then twice or not at all on a 60 Hz TV: a stutter. The game runs as fast
+/// as the display (59.94 Hz: 0.1% slower).
+fn locked(vsync: bool) -> bool {
+    vsync && win32::platform::window::refresh_hz().is_some_and(|hz| LOCK_HZ.contains(&hz))
+}
+
 /// Refreshes a picture at `hz` for at most `max` pictures a second (480.001 Hz is two at 240,
 /// not three).
 fn refreshes(hz: f64, max: f64) -> u32 {
@@ -350,8 +372,8 @@ fn refreshes(hz: f64, max: f64) -> u32 {
 
 /// Vsync and the frame limit into the log, at the first picture and when they change.
 fn log_pace(vsync: bool) {
-    static LOGGED: Mutex<Option<(bool, u32)>> = Mutex::new(None);
-    let now = (vsync, fps_limit());
+    static LOGGED: Mutex<Option<(bool, u32, bool)>> = Mutex::new(None);
+    let now = (vsync, fps_limit(), locked(vsync));
     let mut l = LOGGED.lock().unwrap();
     if *l != Some(now) {
         *l = Some(now);
@@ -360,7 +382,12 @@ fn log_pace(vsync: bool) {
             FPS_NONE => "unlimited".into(),
             n => n.to_string(),
         };
-        eprintln!("settings: vsync {vsync}, frame limit {limit}");
+        let lock = if now.2 {
+            ", logic locked to the display"
+        } else {
+            ""
+        };
+        eprintln!("settings: vsync {vsync}, frame limit {limit}{lock}");
     }
 }
 
@@ -381,6 +408,15 @@ impl GlideExt for Frames {
     fn before_shown(&self) {
         let vsync = VSYNC.get();
         log_pace(vsync);
+        let lock = locked(vsync);
+        win32::platform::gl::set_swap_wait(lock);
+        if lock {
+            win32::platform::gl::set_swap_interval(1);
+            // the game no faster than the display if the driver ignores vsync
+            let hz = win32::platform::window::refresh_hz().unwrap_or(DEFAULT_FPS);
+            without_turn(|| PACER.pace(Duration::from_secs_f64(1.0 / (hz * 1.02))));
+            return;
+        }
         let p = pace(vsync);
         win32::platform::gl::set_swap_interval(p.interval);
         without_turn(|| PACER.pace(p.period));

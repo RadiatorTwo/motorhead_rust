@@ -108,7 +108,8 @@ boundaries (`data/functions.json`) and our notes by address (`data/symbols.txt`)
 
 - `src/frames.rs` the race at 60 Hz logic, pictures between logic frames (0x4775d8 drawn
   again, static data put back) paced to the display (max 240 fps); `src/pictures.rs` cars
-  and camera interpolated while drawing.
+  and camera interpolated while drawing. Vsync on a ~60 Hz display: no pictures between, a logic
+  frame each refresh instead (`frames::locked`, issue #14).
 - Game functions in Rust, identical to the lifted original (each with a check switch that
   runs both and compares): `src/project.rs` 0x414e54 (`MOTORHEAD_CHECK_PROJECT=1`),
   `src/polygons.rs` 0x456d4c, its common ways, the game's function for the rest

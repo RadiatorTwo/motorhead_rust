@@ -56,8 +56,12 @@ static FORCE_FEEDBACK_ON: Setting = Setting::new("ForceFeedback", "FORCE_FEEDBAC
 /// The Gamepad page's road rumble (REG_DWORD `RoadRumble`, an index in `ROAD_RUMBLE`; the
 /// game shakes the small motor with the speed all the time): how much of it is felt beyond
 /// its rises (kerbs, grass, a spinning start: always all).
-const ROAD_RUMBLE: [(&str, f32); 4] =
-    [("Off", 0.0), ("Light", 0.25), ("Medium", 0.5), ("Full", 1.0)];
+const ROAD_RUMBLE: [(&str, f32); 4] = [
+    ("Off", 0.0),
+    ("Light", 0.25),
+    ("Medium", 0.5),
+    ("Full", 1.0),
+];
 const ROAD_RUMBLE_DEFAULT: usize = 1;
 
 fn road_rumble() -> usize {
@@ -103,8 +107,25 @@ const CINEMATIC: u32 = 14;
 /// The tasks looked at.
 const COUNT: u32 = 24;
 
-/// The stick's dead zone: inside it nothing, beyond it 0..1.
-const DEAD_ZONE: f32 = 0.12;
+/// The Gamepad page's dead zone of the stick (REG_DWORD `PadDeadZone`, in percent, one of
+/// `DEAD_ZONES`): inside it nothing, beyond it 0..1. Zero for hall-effect sticks (issue #14).
+const DEAD_ZONES: [u32; 7] = [0, 3, 5, 8, 12, 16, 20];
+const DEAD_ZONE_DEFAULT: u32 = 12;
+/// The dead zone chosen (`u32::MAX`: not read from the registry yet).
+static DEAD_ZONE: AtomicU32 = AtomicU32::new(u32::MAX);
+
+fn dead_zone() -> u32 {
+    let v = DEAD_ZONE.load(Ordering::Relaxed);
+    if v != u32::MAX {
+        return v;
+    }
+    let v = advapi32::value("", "PadDeadZone")
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?)))
+        .filter(|v| DEAD_ZONES.contains(v))
+        .unwrap_or(DEAD_ZONE_DEFAULT);
+    DEAD_ZONE.store(v, Ordering::Relaxed);
+    v
+}
 
 /// The camera views the race keeps (1: the view is on; in-car: none of them).
 const OUT_CAR_ON: Us = Us(0x739f30);
@@ -179,7 +200,7 @@ fn set_bound(k: usize, v: u32) {
 }
 
 /// The settings menu's Gamepad page: a row per binding (Enter, then the pad's control: added;
-/// X or Delete: none), then force feedback on or off.
+/// X or Delete: none), then the stick's dead zone, force feedback and road rumble.
 pub fn options() -> Vec<Row> {
     let ff = Row::on_off(
         "Force feedback",
@@ -193,10 +214,30 @@ pub fn options() -> Vec<Row> {
     let road = Row::choice(
         "Road rumble",
         "The small motor with the speed while driving (bumps always)",
-        || (ROAD_RUMBLE.iter().map(|r| r.0.into()).collect(), road_rumble()),
+        || {
+            (
+                ROAD_RUMBLE.iter().map(|r| r.0.into()).collect(),
+                road_rumble(),
+            )
+        },
         |k| {
             advapi32::set_value("", "RoadRumble", 4, &(k as u32).to_le_bytes());
             rumble_settings();
+        },
+    );
+    let dead = Row::choice(
+        "Dead zone",
+        "Stick travel ignored around the middle; 0 for hall-effect sticks",
+        || {
+            let cur = DEAD_ZONES.iter().position(|&v| v == dead_zone());
+            (
+                DEAD_ZONES.iter().map(|v| format!("{v}%")).collect(),
+                cur.unwrap_or(0),
+            )
+        },
+        |k| {
+            DEAD_ZONE.store(DEAD_ZONES[k], Ordering::Relaxed);
+            advapi32::set_value("", "PadDeadZone", 4, &DEAD_ZONES[k].to_le_bytes());
         },
     );
     (0..BINDS.len())
@@ -227,7 +268,7 @@ pub fn options() -> Vec<Row> {
                 move || set_bound(k, 0),
             )
         })
-        .chain([ff, road])
+        .chain([dead, ff, road])
         .collect()
 }
 
@@ -283,7 +324,8 @@ fn next_camera(t: u32, p: &dinput::Pad) -> f32 {
 fn strength(t: u32, p: &dinput::Pad) -> f32 {
     let b = |k: u32| (p.buttons() >> k & 1) as f32;
     // squared: fine near the middle, full at the edge
-    let stick = |s: f32| ((s - DEAD_ZONE) / (1.0 - DEAD_ZONE)).clamp(0.0, 1.0).powi(2);
+    let dead = dead_zone() as f32 / 100.0;
+    let stick = |s: f32| ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2);
     match t {
         TURN_LEFT => stick(-p.stick[0]).max(b(DPAD_LEFT)),
         TURN_RIGHT => stick(p.stick[0]).max(b(DPAD_RIGHT)),
@@ -330,7 +372,11 @@ pub fn control_value(c: &mut Cpu) {
     }
     if out != 0 {
         // the stronger of the layout's own and the pad's
-        let game = if c.r[EAX] != 0 { f32::from_bits(m.rd32(out)) } else { 0.0 };
+        let game = if c.r[EAX] != 0 {
+            f32::from_bits(m.rd32(out))
+        } else {
+            0.0
+        };
         m.wr32(out, v.max(game).to_bits());
     }
     c.r[EAX] = 1;

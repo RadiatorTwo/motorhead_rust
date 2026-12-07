@@ -1,5 +1,21 @@
 # PLAN — Motorhead
 
+## Issue #14 (2026-12-07): stutter at 60 Hz, the pad's dead zone
+
+- Stutter on a 60 Hz TV with vsync: the logic by our clock (60 Hz) beside the display's
+  (59.94) gave a refresh now two pictures, now none. Now, with vsync on a display of 58.5 to
+  61.5 Hz, the logic runs once each refresh (`frames::locked`, `LogicClock::step`), no pictures
+  between, each picture the newest frame (alpha None); the present thread waits for each swap
+  (`gl::set_swap_wait`, no pictures queued in the driver); a pace at 1.02 x the refresh in case
+  the driver ignores vsync. Checked only on 240 Hz with the range widened for the test (1.00
+  pictures a logic frame, the race ran); not yet on a real 60 Hz display.
+- Dead zone: gilrs' own dead zone filter (10% on Windows) is off (`dinput::new_gilrs`; the
+  d-pad and jitter filters run by hand in `update`), ours is a choice on the Gamepad page
+  (`PadDeadZone`, 0 to 20%, 12 by default). Before: 10% + 12% of the rest, ~21%.
+- Kit: both (gilrs filter, `step`, `set_swap_wait`) belong into recomp_kit too (ask the user).
+- Found on the way: rec1 replays do not give the same race twice (positions at frame 600
+  differ between two runs without changes).
+
 ## Launcher (2026-12-05)
 
 recomp_kit's launcher (kit 8407eb6 + 221e0f2) taken over: `crates/launcher` copied, the game
