@@ -322,6 +322,7 @@ fn update() {
         })
         .into_iter()
         .collect();
+    let mut wheel = None;
     GILRS.with(|g| {
         let mut g = g.borrow_mut();
         let Some(g) = g.get_or_insert_with(new_gilrs) else {
@@ -367,13 +368,12 @@ fn update() {
                 name: p.name().to_string(),
             }
         }));
-        // the learned steering wheel, when connected: its centring force
+        // the learned steering wheel, when connected (its forces: `wheel_force`)
         let steering = wheel_axis(STEERING).map(|a| a.device);
-        let wheel = g
+        wheel = g
             .gamepads()
             .find(|(_, p)| Some(p.name()) == steering.as_deref())
-            .and_then(|(_, p)| Some((p.vendor_id()?, p.product_id()?)));
-        super::centring::update(wheel);
+            .and_then(|(id, p)| Some((usize::from(id), p.vendor_id()?, p.product_id()?)));
     });
     if super::record::on() {
         // the first real pad, with `as_one` all of them (with a press between two reads held
@@ -400,7 +400,11 @@ fn update() {
         v[16..].copy_from_slice(&[p.stick[0], -p.stick[1], p.stick[2], -p.stick[3]]);
         super::record::pad(&v);
     }
-    rumble(&now);
+    let motors = rumble(&now);
+    super::wheel_force::update(wheel.map(|(id, vendor, product)| {
+        let m = motors.iter().find(|m| m.0 == id).map_or([0.0; 2], |m| m.1);
+        (vendor, product, m)
+    }));
     let (was, start) = (game_pad(&pads, 0).start, game_pad(&now, 0).start);
     *pads = now;
     if was != start {
@@ -1230,8 +1234,9 @@ fn new_motors(g: &mut Gilrs, id: gilrs::GamepadId) -> Option<[gilrs::ff::Effect;
     ])
 }
 
-/// The game's effects onto the real pads behind its pads (main thread, at every read).
-fn rumble(pads: &[Entry]) {
+/// The game's effects onto the real pads behind its pads (main thread, at every read); what
+/// each real pad's motors do (big, small: 0...1, by gilrs' id; a wheel shakes as much).
+fn rumble(pads: &[Entry]) -> Vec<(usize, [f32; 2])> {
     let now = Instant::now();
     let mut want: Vec<(usize, [f32; 2])> = Vec::new();
     {
@@ -1302,6 +1307,7 @@ fn rumble(pads: &[Entry]) {
             }
         });
     });
+    want
 }
 
 /// The game's pad n as it is now.

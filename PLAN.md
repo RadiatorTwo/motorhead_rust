@@ -13,18 +13,23 @@
   stick values are 0. Steering linear without dead zone, `Wheel turn` (default 40% of the
   lock: 360 degrees of a G29's 900). Only checked in the menu (no wheel here); the tester
   has a G29.
-- Done: centring force (the report's point 2: Logitech's own is broken): `centring.rs`, a
-  spring on the learned steering wheel, found by gilrs' vendor and product id. Windows: real
+- Done: the wheel's forces (`wheel_force.rs`), on the learned steering wheel, found by
+  gilrs' vendor and product id. Centring (the report's point 2: Logitech's own is broken): a
+  spring. The game's effects (point 3: "the pad's rumble on the wheel"): what the pad's two
+  motors would do (`dinput::rumble`, after Force feedback / Road rumble) shakes the wheel,
+  crashes and bumps slow (70 ms) and strong, the road fast (30 ms) at half. Windows: real
   DirectInput 8 (`windows` crate), the device exclusive in the foreground (force feedback
-  wants it; taken back every 0.5 s after the window was away), a spring condition on x.
-  Linux: evdev's FF_AUTOCENTER (mainline lg4ff has no spring effect). Gamepad page
-  `Wheel centring` (REG_DWORD `WheelCentring`, Off/10...100%, default 50%). Builds on both;
-  not tried on a wheel (none here). The log says `wheel vvvv:pppp: centring n% on` or why not.
+  wants it; taken back every 0.5 s after the window was away), a spring condition and two
+  sines on x (their magnitude set as it changes). Linux: evdev; FF_AUTOCENTER for the
+  centring, one FF_CONSTANT turned from side to side for the shakes (mainline lg4ff knows
+  no spring and no periodic effect). Gamepad page `Wheel centring` and `Wheel effects`
+  (REG_DWORD `WheelCentring`, `WheelEffects`, Off/10...100%, default 50%). Builds on both;
+  not tried on a wheel (none here). The log says `wheel vvvv:pppp: centring n%, effects n%:
+  on` or why not. The game's own directions (a crash's push to one side) are not used: the
+  effects come as a pad's motors, without direction.
 - Open: the tester's `motorhead.log` (the `pad 0: ...` line shows gilrs' mapping) and a test
-  of the centring. Recordings of a wheel replay through the scripted pad (squared steering,
-  not linear). The game's own effects on the wheel (point 3: spring, constant force,
-  triangle; see "Force feedback" below) can now go through `centring.rs`' DirectInput
-  device. Kit: wheels also into recomp_kit (ask).
+  of the forces. Recordings of a wheel replay through the scripted pad (squared steering,
+  not linear). Kit: wheels also into recomp_kit (ask).
 
 ## Issue #14 (2026-12-07): stutter at 60 Hz, the pad's dead zone
 
