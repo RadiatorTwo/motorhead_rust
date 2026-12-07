@@ -9,7 +9,7 @@
 pub mod advapi32;
 pub mod avi;
 pub mod cdaudio;
-pub mod centring;
+pub mod wheel_force;
 pub mod cheats;
 pub mod cinepak;
 pub mod ddraw;
