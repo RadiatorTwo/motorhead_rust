@@ -367,6 +367,13 @@ fn update() {
                 name: p.name().to_string(),
             }
         }));
+        // the learned steering wheel, when connected: its centring force
+        let steering = wheel_axis(STEERING).map(|a| a.device);
+        let wheel = g
+            .gamepads()
+            .find(|(_, p)| Some(p.name()) == steering.as_deref())
+            .and_then(|(_, p)| Some((p.vendor_id()?, p.product_id()?)));
+        super::centring::update(wheel);
     });
     if super::record::on() {
         // the first real pad, with `as_one` all of them (with a press between two reads held
