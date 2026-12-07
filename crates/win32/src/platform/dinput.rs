@@ -346,10 +346,18 @@ fn update() {
         }));
     });
     if super::record::on() {
-        // the first real pad (with a press between two reads held for one)
-        let e = now.iter().find(|e| e.id.is_some());
-        let p = e.map_or(Pad::default(), |e| e.pad);
-        let buttons = p.buttons | e.map_or(0, |e| e.pressed & !pressed_before(e.id));
+        // the first real pad, with `as_one` all of them (with a press between two reads held
+        // for one)
+        let real = now.iter().filter(|e| e.id.is_some());
+        let real: Vec<&Entry> = if as_one() {
+            real.collect()
+        } else {
+            real.take(1).collect()
+        };
+        let p = together(real.iter().map(|e| &e.pad));
+        let buttons = real
+            .iter()
+            .fold(p.buttons, |a, e| a | e.pressed & !pressed_before(e.id));
         let mut v = [0.0; CONTROLS.len()];
         for (k, x) in v.iter_mut().enumerate().take(15) {
             *x = (buttons >> k & 1) as f32;
@@ -363,8 +371,7 @@ fn update() {
         super::record::pad(&v);
     }
     rumble(&now);
-    let was = pads.first().is_some_and(|e| e.pad.start);
-    let start = now.first().is_some_and(|e| e.pad.start);
+    let (was, start) = (game_pad(&pads, 0).start, game_pad(&now, 0).start);
     *pads = now;
     if was != start {
         *START.lock().unwrap() = Some(start);
@@ -391,15 +398,52 @@ pub fn forget_presses() {
     }
 }
 
-/// The connected pad behind the game's pad n. The game always sees two pads (`enum_devices`),
-/// so pads plugged in later work: with two connected pad i is pad i, one serves both (as the
-/// game shares a single pad), none reads as centred and released.
-fn connected(pads: &[Entry], n: u32) -> Option<usize> {
+/// The game's `pads_as_one`: every pad is each of the game's pads.
+fn as_one() -> bool {
+    crate::game::game().pads_as_one()
+}
+
+/// The connected pads behind the game's pad n (their index in `pads`). The game always sees two
+/// pads (`enum_devices`), so pads plugged in later work: with two connected pad i is pad i, one
+/// serves both (as the game shares a single pad), none reads as centred and released. With
+/// `as_one` every pad is behind each.
+fn connected(pads: &[Entry], n: u32) -> Vec<usize> {
     match pads.len() {
-        0 => None,
-        1 => Some(0),
-        _ => Some(n.min(1) as usize),
+        _ if as_one() => (0..pads.len()).collect(),
+        0 => vec![],
+        1 => vec![0],
+        _ => vec![n.min(1) as usize],
     }
+}
+
+/// Pads together: buttons and Start held on any, the triggers and each stick from the pad that
+/// has them out furthest.
+fn together<'a>(pads: impl IntoIterator<Item = &'a Pad>) -> Pad {
+    pads.into_iter().fold(Pad::default(), |a, p| {
+        let further = |s: usize| {
+            let len = |p: &Pad| p.stick[s].hypot(p.stick[s + 1]);
+            if len(p) > len(&a) {
+                [p.stick[s], p.stick[s + 1]]
+            } else {
+                [a.stick[s], a.stick[s + 1]]
+            }
+        };
+        let (l, r) = (further(0), further(2));
+        Pad {
+            stick: [l[0], l[1], r[0], r[1]],
+            triggers: [
+                a.triggers[0].max(p.triggers[0]),
+                a.triggers[1].max(p.triggers[1]),
+            ],
+            buttons: a.buttons | p.buttons,
+            start: a.start || p.start,
+        }
+    })
+}
+
+/// The game's pad n now, from the pads behind it.
+fn game_pad(pads: &[Entry], n: u32) -> Pad {
+    together(connected(pads, n).into_iter().map(|k| &pads[k].pad))
 }
 
 /// Pad n as the game reads it: its buttons held or pressed since the last read.
@@ -409,12 +453,10 @@ fn pad(n: u32) -> Pad {
         update();
     }
     let mut pads = PADS.lock().unwrap();
-    let Some(k) = connected(&pads, n) else {
-        return Pad::default();
-    };
-    let e = &mut pads[k];
-    let mut p = e.pad;
-    p.buttons |= std::mem::take(&mut e.pressed);
+    let mut p = game_pad(&pads, n);
+    for k in connected(&pads, n) {
+        p.buttons |= std::mem::take(&mut pads[k].pressed);
+    }
     p
 }
 
@@ -1172,9 +1214,6 @@ fn rumble(pads: &[Entry]) {
             off = [true; 2];
         }
         for n in 0..2 {
-            let Some(id) = connected(pads, n as u32).and_then(|k| pads[k].id) else {
-                continue;
-            };
             let level = |p: &Play| {
                 if !off[n] && p.playing(now) {
                     p.level
@@ -1183,9 +1222,15 @@ fn rumble(pads: &[Entry]) {
                 }
             };
             let m = [level(&playing[n][0]), road(n, level(&playing[n][1]), now)];
-            match want.iter_mut().find(|w| w.0 == id) {
-                Some(w) => w.1 = [w.1[0].max(m[0]), w.1[1].max(m[1])],
-                None => want.push((id, m)),
+            // every real pad behind the game's pad n
+            for id in connected(pads, n as u32)
+                .into_iter()
+                .filter_map(|k| pads[k].id)
+            {
+                match want.iter_mut().find(|w| w.0 == id) {
+                    Some(w) => w.1 = [w.1[0].max(m[0]), w.1[1].max(m[1])],
+                    None => want.push((id, m)),
+                }
             }
         }
     }
@@ -1235,7 +1280,7 @@ fn rumble(pads: &[Entry]) {
 /// The game's pad n as it is now.
 pub fn current_pad(n: u32) -> Pad {
     let pads = PADS.lock().unwrap();
-    connected(&pads, n).map_or(Pad::default(), |k| pads[k].pad)
+    game_pad(&pads, n)
 }
 
 /// Player p's own pad for the gamepad bindings (`gamepad.rs`): pad p only (with one pad,

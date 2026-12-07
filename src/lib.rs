@@ -102,6 +102,11 @@ impl Game for MyGame {
         pad::buttons(buttons)
     }
 
+    fn pads_as_one(&self) -> bool {
+        // no split screen: every pad drives (issue #13)
+        true
+    }
+
     fn pad_start(&self) -> win32::PadStart {
         controls::pad_start()
     }
