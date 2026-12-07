@@ -1227,6 +1227,7 @@ impl App {
             return now;
         };
         let mut actions = Vec::new();
+        let learned = m.learn();
         let capturing = m.capturing();
         let mut open = !start || capturing;
         if start && capturing {
@@ -1256,7 +1257,7 @@ impl App {
         for a in actions {
             self.options_action(a);
         }
-        if now != held || !open {
+        if now != held || !open || learned {
             match &self.options {
                 Some(m) => {
                     let px = m.render(crate::game::game().options_key());
