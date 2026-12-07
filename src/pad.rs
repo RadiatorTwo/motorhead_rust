@@ -127,6 +127,25 @@ fn dead_zone() -> u32 {
     v
 }
 
+/// The Gamepad page's wheel turn (REG_DWORD `WheelTurn`, in percent, one of `WHEEL_TURNS`): how
+/// much of the wheel's lock steers fully (a G29 turns 900 degrees: 40% is 360).
+const WHEEL_TURNS: [u32; 6] = [100, 60, 50, 40, 30, 20];
+const WHEEL_TURN_DEFAULT: u32 = 40;
+static WHEEL_TURN: AtomicU32 = AtomicU32::new(u32::MAX);
+
+fn wheel_turn() -> u32 {
+    let v = WHEEL_TURN.load(Ordering::Relaxed);
+    if v != u32::MAX {
+        return v;
+    }
+    let v = advapi32::value("", "WheelTurn")
+        .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?)))
+        .filter(|v| WHEEL_TURNS.contains(v))
+        .unwrap_or(WHEEL_TURN_DEFAULT);
+    WHEEL_TURN.store(v, Ordering::Relaxed);
+    v
+}
+
 /// The camera views the race keeps (1: the view is on; in-car: none of them).
 const OUT_CAR_ON: Us = Us(0x739f30);
 const CINEMATIC_ON: Us = Us(0x739f34);
@@ -240,6 +259,53 @@ pub fn options() -> Vec<Row> {
             advapi32::set_value("", "PadDeadZone", 4, &DEAD_ZONES[k].to_le_bytes());
         },
     );
+    let turn = Row::choice(
+        "Wheel turn",
+        "How much of the wheel's turn steers fully",
+        || {
+            let cur = WHEEL_TURNS.iter().position(|&v| v == wheel_turn());
+            (
+                WHEEL_TURNS.iter().map(|v| format!("{v}%")).collect(),
+                cur.unwrap_or(0),
+            )
+        },
+        |k| {
+            WHEEL_TURN.store(WHEEL_TURNS[k], Ordering::Relaxed);
+            advapi32::set_value("", "WheelTurn", 4, &WHEEL_TURNS[k].to_le_bytes());
+        },
+    );
+    let wheel = [
+        (
+            dinput::STEERING,
+            "Wheel steering",
+            "Enter, then turn the wheel to the right; X or Delete clears",
+        ),
+        (
+            dinput::GAS,
+            "Wheel gas",
+            "Enter, then press the gas pedal down; X or Delete clears",
+        ),
+        (
+            dinput::BRAKE,
+            "Wheel brake",
+            "Enter, then press the brake pedal down; X or Delete clears",
+        ),
+    ]
+    .map(|(k, name, note)| {
+        Row::learn(
+            name,
+            note,
+            move || dinput::wheel_axis(k).map_or("-".into(), |a| a.device),
+            move |mut a| {
+                if k == dinput::STEERING {
+                    // a wheel's middle, wherever it was turned when learning began
+                    a.rest = 0.0;
+                }
+                dinput::set_wheel(k, Some(a));
+            },
+            move || dinput::set_wheel(k, None),
+        )
+    });
     (0..BINDS.len())
         .map(|k| {
             Row::bind(
@@ -269,6 +335,8 @@ pub fn options() -> Vec<Row> {
             )
         })
         .chain([dead, ff, road])
+        .chain(wheel)
+        .chain([turn])
         .collect()
 }
 
@@ -325,7 +393,14 @@ fn strength(t: u32, p: &dinput::Pad) -> f32 {
     let b = |k: u32| (p.buttons() >> k & 1) as f32;
     // squared: fine near the middle, full at the edge
     let dead = dead_zone() as f32 / 100.0;
-    let stick = |s: f32| ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2);
+    let stick = |s: f32| {
+        if p.wheel {
+            // a wheel: as far as it is turned
+            (s * 100.0 / wheel_turn() as f32).clamp(0.0, 1.0)
+        } else {
+            ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2)
+        }
+    };
     match t {
         TURN_LEFT => stick(-p.stick[0]).max(b(DPAD_LEFT)),
         TURN_RIGHT => stick(p.stick[0]).max(b(DPAD_RIGHT)),

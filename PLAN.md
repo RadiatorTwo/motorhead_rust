@@ -1,5 +1,24 @@
 # PLAN — Motorhead
 
+## Issue #15 (2026-12-07): racing wheels (Logitech G29)
+
+- Report: steering works, the car drives backwards or accelerates on its own. Likely cause
+  (no log yet): a wheel's pedals rest at one end of their axis (often +1, pressed -1); read
+  as a pad's trigger (`trigger_value` takes the lowest value seen as rest) a released pedal
+  counts as fully pressed after one full press.
+- Done: the F10 Gamepad page learns a wheel's steering, gas and brake (`Row::learn`, "Move
+  it..."): the first control moved past half its travel, any way round (`dinput::WheelAxis`:
+  device name, gilrs code, rest, full; registry `WheelSteering`, `WheelGas`, `WheelBrake`).
+  On that device the learned controls replace the left stick's x and the triggers, its other
+  stick values are 0. Steering linear without dead zone, `Wheel turn` (default 40% of the
+  lock: 360 degrees of a G29's 900). Only checked in the menu (no wheel here); the tester
+  has a G29.
+- Open: the tester's `motorhead.log` (the `pad 0: ...` line shows gilrs' mapping). Recordings
+  of a wheel replay through the scripted pad (squared steering, not linear). Force feedback
+  on the wheel (the game's own spring, constant force, triangle: see "Force feedback" below)
+  needs real DirectInput / evdev effects beside gilrs: a later step. Kit: wheels also into
+  recomp_kit (ask).
+
 ## Issue #14 (2026-12-07): stutter at 60 Hz, the pad's dead zone
 
 - Stutter on a 60 Hz TV with vsync: the logic by our clock (60 Hz) beside the display's

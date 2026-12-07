@@ -43,6 +43,12 @@ pub enum Kind {
     WindowSize,
     /// a binding: its text, bind what was pressed, unbind
     Bind(Box<dyn Fn() -> String>, Box<dyn Fn(Bound)>, Box<dyn Fn()>),
+    /// a wheel's control, learned by moving it (`dinput::learned`): its text, take it, unbind
+    Learn(
+        Box<dyn Fn() -> String>,
+        Box<dyn Fn(super::dinput::WheelAxis)>,
+        Box<dyn Fn()>,
+    ),
 }
 
 /// What a binding row gets: a key (its DirectInput code) or a pad control (the game's
@@ -84,6 +90,22 @@ impl Row {
         }
     }
 
+    /// A wheel's control, learned (`Kind::Learn`); only in the game (it reads the pads).
+    pub fn learn(
+        name: &'static str,
+        note: &'static str,
+        text: impl Fn() -> String + 'static,
+        learned: impl Fn(super::dinput::WheelAxis) + 'static,
+        clear: impl Fn() + 'static,
+    ) -> Row {
+        Row {
+            name,
+            note,
+            kind: Kind::Learn(Box::new(text), Box::new(learned), Box::new(clear)),
+            run_only: true,
+        }
+    }
+
     /// Off / On.
     pub fn on_off(
         name: &'static str,
@@ -112,9 +134,12 @@ impl Row {
     pub fn saved_choices(&self, display: (u32, u32)) -> Option<(Vec<String>, usize)> {
         match &self.kind {
             Kind::Choice(get, _) => Some(get()),
-            Kind::Fullscreen => Some((vec!["Off".into(), "On".into()], display::fullscreen() as usize)),
+            Kind::Fullscreen => Some((
+                vec!["Off".into(), "On".into()],
+                display::fullscreen() as usize,
+            )),
             Kind::WindowSize => Some(size_choices(display)),
-            Kind::Bind(..) => None,
+            Kind::Bind(..) | Kind::Learn(..) => None,
         }
     }
 
@@ -128,7 +153,7 @@ impl Row {
                     display::remember_chosen(size);
                 }
             }
-            Kind::Bind(..) => {}
+            Kind::Bind(..) | Kind::Learn(..) => {}
         }
     }
 }
@@ -332,7 +357,7 @@ impl Menu {
             Kind::Choice(get, _) => get(),
             Kind::Fullscreen => (vec!["Off".into(), "On".into()], self.fullscreen as usize),
             Kind::WindowSize => size_choices(self.display),
-            Kind::Bind(..) => (Vec::new(), 0),
+            Kind::Bind(..) | Kind::Learn(..) => (Vec::new(), 0),
         }
     }
 
@@ -354,7 +379,7 @@ impl Menu {
                 Some(Action::Fullscreen(self.fullscreen))
             }
             Kind::WindowSize => Some(Action::Window(self.sizes()[i])),
-            Kind::Bind(..) => None,
+            Kind::Bind(..) | Kind::Learn(..) => None,
         }
     }
 
@@ -364,14 +389,19 @@ impl Menu {
         match self.rows().get(k).map(|r| &r.kind) {
             None => return Err(()),
             Some(Kind::Bind(..)) => self.capture = Some(k),
+            Some(Kind::Learn(..)) => {
+                self.capture = Some(k);
+                super::dinput::learn_start();
+            }
             Some(_) => out.extend(self.change(k, d)),
         }
         Ok(())
     }
 
     fn unbind(&mut self) {
-        if let Some(Kind::Bind(_, _, clear)) = self.rows().get(self.sel).map(|r| &r.kind) {
-            clear();
+        match self.rows().get(self.sel).map(|r| &r.kind) {
+            Some(Kind::Bind(_, _, clear) | Kind::Learn(_, _, clear)) => clear(),
+            _ => {}
         }
     }
 
@@ -394,6 +424,14 @@ impl Menu {
     /// A pad control pressed while open: bound when a binding waits for one, else the D-pad
     /// (`Up` `Down` `Left` `Right`), `A` (Enter), `B` (back), `X` (unbind) work the menu.
     pub fn pad(&mut self, control: u32, menu: PadMenu, out: &mut Vec<Action>) -> Result<(), ()> {
+        if self.learning() {
+            // a wheel control is learned by moving it: its pedals may press the triggers
+            // (controls 0, 1), another button gives up
+            if control > 1 {
+                self.stop_learning();
+            }
+            return Ok(());
+        }
         if let Some(k) = self.capture.take() {
             if let Some(Kind::Bind(_, bind, _)) = self.rows().get(k).map(|r| &r.kind) {
                 bind(Bound::Pad(control));
@@ -423,6 +461,34 @@ impl Menu {
         }
     }
 
+    /// A wheel control's row waits to be learned.
+    fn learning(&self) -> bool {
+        let row = self.capture.and_then(|k| self.rows().get(k));
+        matches!(row.map(|r| &r.kind), Some(Kind::Learn(..)))
+    }
+
+    fn stop_learning(&mut self) {
+        self.capture = None;
+        super::dinput::learn_stop();
+    }
+
+    /// While a wheel control's row waits (each pump): the control moved, if any, is taken.
+    /// Returns whether it was (the menu is drawn again).
+    pub fn learn(&mut self) -> bool {
+        if !self.learning() {
+            return false;
+        }
+        let Some(a) = super::dinput::learned() else {
+            return false;
+        };
+        if let Some(Kind::Learn(_, learned, _)) =
+            self.capture.take().and_then(|k| self.rows().get(k)).map(|r| &r.kind)
+        {
+            learned(a);
+        }
+        true
+    }
+
     fn turn(&mut self, d: i32) {
         self.page = (self.page as i32 + d).rem_euclid(self.pages.len() as i32) as usize;
         self.sel = 0;
@@ -435,6 +501,13 @@ impl Menu {
     /// the window's to do.
     pub fn input(&mut self, i: &Input, out: &mut Vec<Action>) -> Result<(), ()> {
         let n = self.count();
+        // a wheel control waiting: a key or a click gives up
+        if self.learning() {
+            if matches!(i, Input::Key { down: true, .. } | Input::Button(_, true)) {
+                self.stop_learning();
+            }
+            return Ok(());
+        }
         // a binding waiting: the key goes to it, Escape or a click gives up
         if let Some(k) = self.capture {
             match *i {
@@ -529,9 +602,14 @@ impl Menu {
             };
             cv.label([rr[0] + 12, rr[1], rr[2], rr[3]], r.name, TEXT, 0, scale);
             let v = value_rect(rr);
-            if let Kind::Bind(text, ..) = &r.kind {
+            if let Kind::Bind(text, ..) | Kind::Learn(text, ..) = &r.kind {
                 if self.capture == Some(k) {
-                    cv.label(v, "Press...", MARK, 1, scale);
+                    let wait = if matches!(r.kind, Kind::Learn(..)) {
+                        "Move it..."
+                    } else {
+                        "Press..."
+                    };
+                    cv.label(v, wait, MARK, 1, scale);
                 } else {
                     cv.label(v, &text(), TEXT, 1, scale);
                 }
