@@ -2,7 +2,7 @@
 name = "motorhead-launcher"
 description = "Launcher for Motorhead in Rust: installation, settings, backups"
 # the game's version (shown in the launcher's header)
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 license = "MIT"
 
