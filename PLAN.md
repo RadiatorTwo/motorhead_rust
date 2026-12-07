@@ -27,6 +27,16 @@
   not tried on a wheel (none here). The log says `wheel vvvv:pppp: centring n%, effects n%:
   on` or why not. The game's own directions (a crash's push to one side) are not used: the
   effects come as a pad's motors, without direction.
+- Done (the user: binding missing in the menu): the launcher's Gamepad page binds pad
+  buttons ("Add", then the button) and learns the wheel ("Learn", then move it), "Clear"
+  unbinds. It reads the pads itself (`dinput::poll_outside`: no rumble, no wheel forces, no
+  game needed; `dinput::held`). Learn rows are no longer `run_only`. Menu texts without
+  semicolons (the user).
+- Done (the user: steering must be bound like every other control): `Steer left` and `Steer
+  right` are bindings (REG_DWORD `PadSteerLeft`, `PadSteerRight`; default the D-pad and the
+  left stick, as before). Bindings take the sticks' directions too (`dinput::held`, bits 16
+  to 23: `dinput::DIRECTIONS`, pushed past half binds), analog through the dead zone and the
+  square (a learned wheel's steering linear), in the game's F10 menu and the launcher.
 - Open: the tester's `motorhead.log` (the `pad 0: ...` line shows gilrs' mapping) and a test
   of the forces. Recordings of a wheel replay through the scripted pad (squared steering,
   not linear). Kit: wheels also into recomp_kit (ask).

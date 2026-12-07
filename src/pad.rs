@@ -6,11 +6,11 @@
 //! the race's tasks are in `TASKS` (0x73ad18, one dword each, in the order of the .clo files).
 //! A joystick axis gives a strength between 0 and 1 (steering and gas are analog), a key 1.
 //!
-//! - In a race the pad's controls answer for the tasks besides the layout's own: the left
-//!   stick (and the D-pad) steers (squared: the user found it twitchy linear); the buttons as
-//!   bound on the settings menu's Gamepad page (`BINDS`, saved in the registry; by default RT
-//!   accelerates, LT brakes, both analog; RB/LB change gear, A handbrake, B horn, Y rear view,
-//!   X the next camera, Start the game's menu). The next camera: in-car, out-car, the
+//! - In a race the pad's controls answer for the tasks besides the layout's own, as bound on
+//!   the settings menu's Gamepad page (`BINDS`, saved in the registry): buttons and the
+//!   sticks' directions (squared: the user found them twitchy linear). By default the left
+//!   stick and the D-pad steer, RT accelerates, LT brakes (both analog), RB/LB change gear,
+//!   A handbrake, B horn, Y rear view, X the next camera, Start the game's menu. The next camera: in-car, out-car, the
 //!   cinematic one, again in-car (the layout's three camera tasks, `next_camera`).
 //! - In a race the layout's pad codes (joystick, the pad's extra buttons) get no answer: the
 //!   pad does only what its bindings say.
@@ -89,6 +89,11 @@ const RB: u32 = 7;
 const DPAD_LEFT: u32 = 13;
 const DPAD_RIGHT: u32 = 14;
 const START: u32 = 15;
+/// The left stick pushed left and right (`dinput::DIRECTIONS`).
+const LS_LEFT: u32 = dinput::DIRECTION;
+const LS_RIGHT: u32 = dinput::DIRECTION + 1;
+/// Every control a binding can have: the buttons, Start, the sticks' directions.
+const CONTROLS: u32 = dinput::DIRECTION + dinput::DIRECTIONS.len() as u32;
 
 /// The tasks (their index in `TASKS`).
 const TURN_LEFT: u32 = 0;
@@ -175,7 +180,19 @@ const fn bind(name: &'static str, value: &'static str, does: Does, default: u32)
     }
 }
 
-const BINDS: [Bind; 9] = [
+const BINDS: [Bind; 11] = [
+    bind(
+        "Steer left",
+        "PadSteerLeft",
+        Does::Task(TURN_LEFT),
+        1 << DPAD_LEFT | 1 << LS_LEFT,
+    ),
+    bind(
+        "Steer right",
+        "PadSteerRight",
+        Does::Task(TURN_RIGHT),
+        1 << DPAD_RIGHT | 1 << LS_RIGHT,
+    ),
     bind(
         "Accelerate",
         "PadAccelerate",
@@ -246,7 +263,7 @@ pub fn options() -> Vec<Row> {
     );
     let dead = Row::choice(
         "Dead zone",
-        "Stick travel ignored around the middle; 0 for hall-effect sticks",
+        "Stick travel ignored around the middle. 0 for hall-effect sticks",
         || {
             let cur = DEAD_ZONES.iter().position(|&v| v == dead_zone());
             (
@@ -305,17 +322,17 @@ pub fn options() -> Vec<Row> {
         (
             dinput::STEERING,
             "Wheel steering",
-            "Enter, then turn the wheel to the right; X or Delete clears",
+            "Enter, then turn the wheel to the right. X or Delete clears",
         ),
         (
             dinput::GAS,
             "Wheel gas",
-            "Enter, then press the gas pedal down; X or Delete clears",
+            "Enter, then press the gas pedal down. X or Delete clears",
         ),
         (
             dinput::BRAKE,
             "Wheel brake",
-            "Enter, then press the brake pedal down; X or Delete clears",
+            "Enter, then press the brake pedal down. X or Delete clears",
         ),
     ]
     .map(|(k, name, note)| {
@@ -337,12 +354,12 @@ pub fn options() -> Vec<Row> {
         .map(|k| {
             Row::bind(
                 BINDS[k].name,
-                "Enter, then a pad button to add it; X or Delete clears",
+                "Enter, then a pad button or stick direction to add it. X or Delete clears",
                 move || {
                     let v = bound(k);
-                    let names: Vec<_> = (0..=START)
+                    let names: Vec<_> = (0..CONTROLS)
                         .filter(|&c| v >> c & 1 != 0)
-                        .map(|c| dinput::CONTROLS[c as usize])
+                        .map(dinput::control_name)
                         .collect();
                     if names.is_empty() {
                         "-".into()
@@ -351,9 +368,10 @@ pub fn options() -> Vec<Row> {
                     }
                 },
                 move |b| {
-                    // the pad's buttons and Start only (keys stay the game's layout's)
+                    // the pad's buttons, Start and the sticks' directions only (keys stay the
+                    // game's layout's)
                     if let Bound::Pad(c) = b
-                        && c <= START
+                        && c < CONTROLS
                     {
                         set_bound(k, bound(k) | 1 << c);
                     }
@@ -370,15 +388,29 @@ pub fn options() -> Vec<Row> {
 /// How strongly binding k's controls are held (the triggers analog).
 fn held(k: usize, p: &dinput::Pad) -> f32 {
     let v = bound(k);
-    (0..=START)
+    (0..CONTROLS)
         .filter(|&c| v >> c & 1 != 0)
         .map(|c| match c {
             RT => p.triggers[0],
             LT => p.triggers[1],
             START => p.start() as u32 as f32,
+            c if c >= dinput::DIRECTION => pushed(c - dinput::DIRECTION, p),
             _ => (p.buttons() >> c & 1) as f32,
         })
         .fold(0.0, f32::max)
+}
+
+/// How far a stick is pushed in direction d (`dinput::DIRECTIONS`), 0...1: squared beyond the
+/// dead zone (fine near the middle, full at the edge); a wheel's steering as far as it is
+/// turned.
+fn pushed(d: u32, p: &dinput::Pad) -> f32 {
+    let axis = (d / 2) as usize;
+    let s = if d % 2 == 0 { -p.stick[axis] } else { p.stick[axis] };
+    if p.wheel && axis == 0 {
+        return (s * 100.0 / wheel_turn() as f32).clamp(0.0, 1.0);
+    }
+    let dead = dead_zone() as f32 / 100.0;
+    ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2)
 }
 
 /// The next camera's state: its controls held at the last question, the view asked for.
@@ -417,20 +449,7 @@ fn next_camera(t: u32, p: &dinput::Pad) -> f32 {
 
 /// How strongly the pad asks for task `t` now (0: not at all).
 fn strength(t: u32, p: &dinput::Pad) -> f32 {
-    let b = |k: u32| (p.buttons() >> k & 1) as f32;
-    // squared: fine near the middle, full at the edge
-    let dead = dead_zone() as f32 / 100.0;
-    let stick = |s: f32| {
-        if p.wheel {
-            // a wheel: as far as it is turned
-            (s * 100.0 / wheel_turn() as f32).clamp(0.0, 1.0)
-        } else {
-            ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2)
-        }
-    };
     match t {
-        TURN_LEFT => stick(-p.stick[0]).max(b(DPAD_LEFT)),
-        TURN_RIGHT => stick(p.stick[0]).max(b(DPAD_RIGHT)),
         IN_CAR | OUT_CAR | CINEMATIC => next_camera(t, p),
         _ => (0..BINDS.len())
             .filter(|&k| BINDS[k].does == Does::Task(t))

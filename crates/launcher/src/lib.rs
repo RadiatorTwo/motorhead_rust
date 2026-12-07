@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use win32::Game;
-use win32::platform::options::Page;
+use win32::platform::dinput;
+use win32::platform::options::{Bound, Kind, Page};
 
 /// A tab of the game's own (its tools): drawn with the launcher's look; what it returns goes to
 /// the status line.
@@ -134,6 +135,9 @@ struct App {
     ctx: egui::Context,
     /// the restore waiting for the player's yes
     ask_restore: bool,
+    /// a binding or wheel row waiting for the pads: page, row, the pad controls held when it
+    /// began (a binding takes a control pressed since)
+    capture: Option<(usize, usize, u32)>,
 }
 
 impl App {
@@ -156,6 +160,7 @@ impl App {
             rx,
             ctx: ctx.clone(),
             ask_restore: false,
+            capture: None,
         };
         match win32::setup::installed(&win32::setup::root()) {
             Some(exe) => app.installed(exe),
@@ -170,7 +175,7 @@ impl App {
             .options()
             .into_iter()
             .map(|mut p| {
-                p.rows.retain(|r| !r.run_only && !matches!(r.kind, win32::platform::options::Kind::Bind(..)));
+                p.rows.retain(|r| !r.run_only);
                 p
             })
             .filter(|p| !p.rows.is_empty())
@@ -360,9 +365,66 @@ impl App {
         let page = &self.pages[k];
         let mut error = None;
         look.section(ui, page.title);
-        look.note(ui, "Saved at once; the game uses them at its next start. Point at a name for what it does.");
+        look.note(ui, "Saved at once. The game uses them at its next start. Point at a name for what it does.");
+        // a row waiting for the pads: they are read at every frame
+        let mut capture = self.capture.filter(|c| c.0 == k);
+        if capture.is_some() {
+            dinput::poll_outside();
+            ui.ctx().request_repaint();
+        }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (i, row) in page.rows.iter().enumerate() {
+                let waiting = capture.is_some_and(|c| c.1 == i);
+                match &row.kind {
+                    Kind::Bind(text, bind, clear) => {
+                        if let Some((_, _, before)) = capture.filter(|_| waiting) {
+                            let held = dinput::held();
+                            let new = held & !before;
+                            if new != 0 {
+                                bind(Bound::Pad(new.trailing_zeros()));
+                                capture = None;
+                            } else {
+                                // a control let go counts when pressed again
+                                capture = Some((k, i, before & held));
+                            }
+                        }
+                        let waiting = capture.is_some_and(|c| c.1 == i);
+                        let shown = if waiting { "Press a button or push a stick...".into() } else { text() };
+                        match binding_row(look, ui, row.name, row.note, shown, waiting, "Add") {
+                            Some(true) if waiting => capture = None,
+                            Some(true) => {
+                                dinput::poll_outside();
+                                capture = Some((k, i, dinput::held()));
+                            }
+                            Some(false) => clear(),
+                            None => {}
+                        }
+                        continue;
+                    }
+                    Kind::Learn(text, learned, clear) => {
+                        if waiting && let Some(a) = dinput::learned() {
+                            learned(a);
+                            capture = None;
+                        }
+                        let waiting = capture.is_some_and(|c| c.1 == i);
+                        let shown = if waiting { "Move it...".into() } else { text() };
+                        match binding_row(look, ui, row.name, row.note, shown, waiting, "Learn") {
+                            Some(true) if waiting => {
+                                dinput::learn_stop();
+                                capture = None;
+                            }
+                            Some(true) => {
+                                dinput::poll_outside();
+                                dinput::learn_start();
+                                capture = Some((k, i, 0));
+                            }
+                            Some(false) => clear(),
+                            None => {}
+                        }
+                        continue;
+                    }
+                    _ => {}
+                }
                 let Some((choices, cur)) = row.saved_choices(display) else { continue };
                 ui.horizontal(|ui| {
                     let (rect, label) = ui.allocate_exact_size(vec2(200.0, 26.0), Sense::hover());
@@ -395,6 +457,9 @@ impl App {
         });
         if let Some(e) = error {
             self.say(e, true);
+        }
+        if self.capture.is_some_and(|c| c.0 == k) || capture.is_some() {
+            self.capture = capture;
         }
     }
 
@@ -561,4 +626,46 @@ impl eframe::App for App {
         });
         self.dialogs(&ctx);
     }
+}
+
+/// A binding or wheel row: its name, what is bound, a button to bind (`act`; while `waiting`:
+/// Cancel) and Clear. Some(true): the first clicked, Some(false): Clear.
+fn binding_row(
+    look: &dyn Look,
+    ui: &mut egui::Ui,
+    name: &str,
+    note: &str,
+    shown: String,
+    waiting: bool,
+    act: &str,
+) -> Option<bool> {
+    let mut out = None;
+    ui.horizontal(|ui| {
+        let (rect, label) = ui.allocate_exact_size(vec2(200.0, 26.0), Sense::hover());
+        ui.painter().text(
+            rect.left_center(),
+            egui::Align2::LEFT_CENTER,
+            name,
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
+        if !note.is_empty() {
+            label.on_hover_text(note);
+        }
+        let (rect, _) = ui.allocate_exact_size(vec2(220.0, 26.0), Sense::hover());
+        ui.painter().text(
+            rect.left_center(),
+            egui::Align2::LEFT_CENTER,
+            shown,
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
+        if look.button(ui, if waiting { "Cancel" } else { act }).clicked() {
+            out = Some(true);
+        }
+        if !waiting && look.button(ui, "Clear").clicked() {
+            out = Some(false);
+        }
+    });
+    out
 }

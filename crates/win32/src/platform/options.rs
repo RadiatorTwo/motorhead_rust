@@ -90,7 +90,8 @@ impl Row {
         }
     }
 
-    /// A wheel's control, learned (`Kind::Learn`); only in the game (it reads the pads).
+    /// A wheel's control, learned (`Kind::Learn`): in the game and the launcher (both read
+    /// the pads).
     pub fn learn(
         name: &'static str,
         note: &'static str,
@@ -102,7 +103,7 @@ impl Row {
             name,
             note,
             kind: Kind::Learn(Box::new(text), Box::new(learned), Box::new(clear)),
-            run_only: true,
+            run_only: false,
         }
     }
 
@@ -130,7 +131,7 @@ impl Row {
     }
 
     /// Outside the game (the launcher): the choices and the one saved, from the registry. None
-    /// for a binding (bound in the game, where keys and pads are read).
+    /// for a binding or a wheel's control (the launcher binds those itself, by the pads).
     pub fn saved_choices(&self, display: (u32, u32)) -> Option<(Vec<String>, usize)> {
         match &self.kind {
             Kind::Choice(get, _) => Some(get()),
@@ -171,7 +172,7 @@ pub fn fullscreen() -> Row {
 pub fn window_size() -> Row {
     Row {
         name: "Resolution",
-        note: "The window's size and what is drawn at; Auto: the window's",
+        note: "The window's size and what is drawn at. Auto: the window's",
         kind: Kind::WindowSize,
         run_only: false,
     }
@@ -426,8 +427,8 @@ impl Menu {
     pub fn pad(&mut self, control: u32, menu: PadMenu, out: &mut Vec<Action>) -> Result<(), ()> {
         if self.learning() {
             // a wheel control is learned by moving it: its pedals may press the triggers
-            // (controls 0, 1), another button gives up
-            if control > 1 {
+            // (controls 0, 1), its wheel push a stick's direction, another button gives up
+            if control > 1 && control < super::dinput::DIRECTION {
                 self.stop_learning();
             }
             return Ok(());

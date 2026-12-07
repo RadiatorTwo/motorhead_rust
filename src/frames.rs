@@ -259,7 +259,7 @@ pub fn options() -> [Row; 2] {
         ),
         Row::choice(
             "Frame limit",
-            "Most pictures a second in the race; Display: its refresh rate",
+            "Most pictures a second in the race. Display: its refresh rate",
             || {
                 let text = |n: u32| match n {
                     FPS_DISPLAY => "Display".to_string(),

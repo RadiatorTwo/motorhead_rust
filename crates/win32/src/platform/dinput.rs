@@ -299,11 +299,45 @@ pub fn start() {
 /// Read the pads (main thread, at every pump). Returns Start's new state when it changed on the
 /// first pad (it becomes the Escape key).
 pub fn poll() -> Option<bool> {
-    update();
+    update(true);
     START.lock().unwrap().take()
 }
 
-fn update() {
+/// Read the pads outside the game (the launcher's binding rows): no rumble, no wheel forces.
+pub fn poll_outside() {
+    update(false);
+}
+
+/// Every pad's controls held, by our numbers (Start: 15, the sticks' directions pushed past
+/// half: `DIRECTIONS`): what a binding row takes.
+pub fn held() -> u32 {
+    PADS.lock().unwrap().iter().fold(0, |a, e| {
+        let pushed = (0..4).fold(0, |d, k| {
+            let v = e.pad.stick[k];
+            d | ((v < -0.5) as u32) << (2 * k) | ((v > 0.5) as u32) << (2 * k + 1)
+        });
+        a | e.pad.buttons | (e.pad.start as u32) << 15 | pushed << DIRECTION
+    })
+}
+
+/// The first stick direction's number among the controls a binding takes (`held`).
+pub const DIRECTION: u32 = 16;
+/// The sticks' directions from `DIRECTION` on: each axis of `Pad::stick` below 0, then above
+/// (y down).
+pub const DIRECTIONS: [&str; 8] = [
+    "LS left", "LS right", "LS up", "LS down", "RS left", "RS right", "RS up", "RS down",
+];
+
+/// A control's name as a binding shows it (`held`'s numbers).
+pub fn control_name(c: u32) -> &'static str {
+    match c.checked_sub(DIRECTION) {
+        Some(d) => DIRECTIONS.get(d as usize).copied().unwrap_or("?"),
+        None => CONTROLS.get(c as usize).copied().unwrap_or("?"),
+    }
+}
+
+/// Read the pads; `in_game`: also the game's effects onto them (rumble, wheel forces).
+fn update(in_game: bool) {
     let scripted = {
         let mut s = SCRIPTED.lock().unwrap();
         if scripted_pad() {
@@ -400,16 +434,18 @@ fn update() {
         v[16..].copy_from_slice(&[p.stick[0], -p.stick[1], p.stick[2], -p.stick[3]]);
         super::record::pad(&v);
     }
-    let motors = rumble(&now);
-    super::wheel_force::update(wheel.map(|(id, vendor, product)| {
-        let m = motors.iter().find(|m| m.0 == id).map_or([0.0; 2], |m| m.1);
-        (vendor, product, m)
-    }));
-    let (was, start) = (game_pad(&pads, 0).start, game_pad(&now, 0).start);
-    *pads = now;
-    if was != start {
-        *START.lock().unwrap() = Some(start);
+    if in_game {
+        let motors = rumble(&now);
+        super::wheel_force::update(wheel.map(|(id, vendor, product)| {
+            let m = motors.iter().find(|m| m.0 == id).map_or([0.0; 2], |m| m.1);
+            (vendor, product, m)
+        }));
+        let (was, start) = (game_pad(&pads, 0).start, game_pad(&now, 0).start);
+        if was != start {
+            *START.lock().unwrap() = Some(start);
+        }
     }
+    *pads = now;
 }
 
 /// All pads together, as menus read them (`menupad`): buttons held on any pad (our numbers),
@@ -481,7 +517,7 @@ fn game_pad(pads: &[Entry], n: u32) -> Pad {
 fn pad(n: u32) -> Pad {
     // fresh on the main thread (the Controller dialog reads from there)
     if GILRS.with(|g| g.borrow().is_some()) {
-        update();
+        update(true);
     }
     let mut pads = PADS.lock().unwrap();
     let mut p = game_pad(&pads, n);
@@ -1424,7 +1460,14 @@ fn wheel_into(g: &gilrs::Gamepad, pad: &mut Pad) {
     with_wheel(|w| {
         let get = |k: usize| {
             let a = w[k].as_ref().filter(|a| a.device == g.name())?;
-            Some(a.amount(analog(g, a.code)?))
+            let v = analog(g, a.code)?;
+            Some(if k == STEERING {
+                // an axis grows to the right (HID's way), whichever way it was moved when
+                // learned (moved left, a learned `full` turned it round)
+                (v - a.rest) / (a.full - a.rest).abs()
+            } else {
+                a.amount(v)
+            })
         };
         if !w.iter().flatten().any(|a| a.device == g.name()) {
             return;

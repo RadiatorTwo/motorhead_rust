@@ -192,7 +192,7 @@ pub fn pump(wait: Duration) {
         if h.app.options.is_some() {
             let clock = super::kernel32::guest_us();
             super::dinput::poll();
-            let mut held = super::dinput::menu_state().0;
+            let mut held = super::dinput::held() & !(1 << 15);
             while h.app.options.is_some() {
                 h.app.catch_cursor();
                 let _ = h
@@ -1216,13 +1216,13 @@ impl App {
         }
     }
 
-    /// The pads while the settings menu is open: each button pressed (since `held`) goes to it;
-    /// Start closes it (or is bound: control 15, when a binding row waits). Returns the buttons
-    /// held now.
+    /// The pads while the settings menu is open: each control pressed (since `held`; buttons
+    /// and the sticks' directions, `dinput::held`) goes to it; Start closes it (or is bound:
+    /// control 15, when a binding row waits). Returns the controls held now.
     fn options_pad(&mut self, held: u32) -> u32 {
         use super::options::PadMenu;
         let start = super::dinput::poll() == Some(true);
-        let (now, _) = super::dinput::menu_state();
+        let now = super::dinput::held() & !(1 << 15);
         let Some(m) = &mut self.options else {
             return now;
         };
@@ -1233,7 +1233,7 @@ impl App {
         if start && capturing {
             let _ = m.pad(15, PadMenu::None, &mut actions);
         }
-        for b in (0..15).filter(|&b| (now & !held) >> b & 1 != 0) {
+        for b in (0..32).filter(|&b| (now & !held) >> b & 1 != 0) {
             // our button numbers (`dinput::CONTROLS`)
             let what = match b {
                 11 => PadMenu::Up,
