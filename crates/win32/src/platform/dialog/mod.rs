@@ -1466,8 +1466,20 @@ fn message_box(c: &mut Cpu) -> u32 {
         5 => &[("Retry", 4), ("Cancel", 2)],
         _ => &[("OK", 1)],
     };
+    // before the game's window: in the start window, so the player sees it (issue #12 of
+    // motorhead_rust: answered silently with "Retry", a game can ask again forever). The answer
+    // is the way out (Cancel, Abort, No), so the game stops asking
     if user32::main_window() == 0 {
-        return buttons[0].1;
+        let say = if title.is_empty() {
+            text.clone()
+        } else {
+            format!("{title}: {text}")
+        };
+        crate::splash::fail(&format!("The game says:\n{say}"));
+        let out = [2, 3, 7]
+            .into_iter()
+            .find(|&id| buttons.iter().any(|b| b.1 == id));
+        return out.unwrap_or(buttons[0].1);
     }
     // lay it out in dialog units like a template: text lines, then a row of buttons
     let lines: Vec<&str> = text.lines().collect();

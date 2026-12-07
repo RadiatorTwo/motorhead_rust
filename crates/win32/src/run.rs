@@ -150,6 +150,9 @@ fn start() -> u32 {
     for (addr, e) in &st.failed {
         eprintln!("warning: function {addr:#x} not compiled: {e}");
     }
+    // the start window stays until the game opens its own: a hang from here on is the game's
+    // start, not the compiling
+    splash::status("Starting the game...");
     let code = platform::run_game(&img, &dlls, dir);
 
     drop(compiled);
