@@ -18,6 +18,7 @@ mod polygons_v10;
 mod graphics;
 mod sound;
 mod race_menu;
+mod glenz;
 
 use recomp::smc::SmcSpec;
 use recomp::ver::Version;
@@ -124,6 +125,10 @@ impl Game for MyGame {
 
     fn hooks(&self) -> Vec<(u32, recomp::rt::Hook)> {
         hooks::all()
+    }
+
+    fn code_patches(&self) -> Vec<(u32, &'static [u8], &'static [u8])> {
+        glenz::code_patches()
     }
 
     fn glide(&self) -> Option<&'static dyn win32::GlideExt> {
