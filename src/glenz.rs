@@ -35,7 +35,11 @@ const SNAP: f64 = 422_212_465_065_984.0;
 /// The game allows Glenz only with Direct3D (renderer type 1, [[0x77d964]]); these checks go:
 /// the race's start puts it back to Reflection (0x4724b8, `jbe` over that: always), the
 /// graphics menu does so when it opens (0x48431f, `jne` over that: always) and offers three
-/// shadings (0x485f26, `mov edx, 3`: four). The reference version's (1.0 not yet).
+/// shadings (0x485f26, `mov edx, 3`: four). The race's menu (GFX Options, Car shading) goes
+/// to Glenz only when the race started with it ([0x520cdc], 0x43ed87: else back to
+/// Reflection), as only then are its two maps loaded (GeometryEngineInit, 0x451136): the maps
+/// are always loaded, the race's menu always goes to Glenz (to compare it with Reflection in
+/// the same race). The reference version's (1.0 not yet).
 pub fn code_patches() -> Vec<(u32, &'static [u8], &'static [u8])> {
     if crate::hooks::v10() {
         return Vec::new();
@@ -44,6 +48,8 @@ pub fn code_patches() -> Vec<(u32, &'static [u8], &'static [u8])> {
         (0x4724b8, &[0x76, 0x0a], &[0xeb, 0x0a]),
         (0x48431f, &[0x75, 0x0a], &[0xeb, 0x0a]),
         (0x485f26, &[0xba, 0x03, 0, 0, 0], &[0xba, 0x04, 0, 0, 0]),
+        (0x451136, &[0x0f, 0x84, 0x9e, 0x01, 0, 0], &[0x90; 6]),
+        (0x43ed87, &[0x74, 0x16], &[0x90, 0x90]),
     ]
 }
 
