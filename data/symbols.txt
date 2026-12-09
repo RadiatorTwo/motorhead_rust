@@ -68,3 +68,6 @@
 0x4c21bc sprintf  Watcom's (cdecl); the graphics menu's resolution labels with "%4ldx%-4ld" 0x4fe7a9 (hooked: "Fullscreen")
 0x4be1ec Glide_Text  the renderer's +0x7c (1.0 0x48e638, +0x78): edx x, ebx y, ecx the text, into 0x421060 (scale [0x514cfc] across, [0x514d00] down, 1.0 0x4dfcd0/0x4dfcd4); hooked: race_menu.rs (the race's menu 1.5x)
 0x76e800 race_mode  the race's mode record (+4 width, +8 height): Glide opened with it, the race's 2D centred on it, the camera's aspect (0x4731e3); kept 1024x768 (graphics.rs, issue #9)
+0x73add8 g_car_shading  the race's CarShading (config [0x7d8ac8]+0xaf4: 0 Flat, 1 Gouraud, 2 Reflection, 3 Glenz; DetailMode presets other than Custom set it, Max 3); Glenz only with Direct3D (renderer type 1 [[0x77d964]]): 0x4724b8, menu 0x48431f/0x485f26 (patched: glenz.rs)
+0x739f2c g_glenz  1 with Glenz: reflecting faces drawn twice (0x458092: Glenz reflection map [0x520f10], list 0x520f14; 0x45896b: Phong map [0x520f18], list 0x520f1c), the maps loaded in GeometryEngineInit 0x45112f
+0x459b08 D3D_Scene  Direct3D's polygon lists; the Phong list added on (one+one, no fog, z bias 16: 0x45a37a). Glide_Scene draws 0x520f14 but only empties 0x520f1c (0x4bce84): drawn after it by glenz.rs
