@@ -72,7 +72,7 @@ fn road_rumble() -> usize {
 }
 
 /// The rumble's settings into the pad (`dinput`).
-fn rumble_settings() {
+pub fn rumble_settings() {
     dinput::set_rumble(FORCE_FEEDBACK_ON.get());
     dinput::set_road_rumble(ROAD_RUMBLE[road_rumble()].1);
 }

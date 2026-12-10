@@ -65,6 +65,11 @@ fn trace() -> bool {
     })
 }
 
+/// <PREFIX>_PAD_LOG is on (a game's own pad messages go with ours).
+pub fn pad_log_on() -> bool {
+    trace()
+}
+
 macro_rules! pad_log {
     ($($t:tt)*) => { if trace() { log!("pad: {}", format!($($t)*)) } };
 }
@@ -1170,15 +1175,68 @@ fn level(e: &Effect) -> f32 {
 
 /// Start effect `o` for `iterations` times its duration.
 fn fx_play(o: u32, iterations: u32) {
-    let e = Effect::load(o);
+    play(&Effect::load(o), iterations);
+}
+
+/// Start effect `e` for `iterations` times its duration.
+fn play(e: &Effect, iterations: u32) {
     let ends = match (e.duration, iterations) {
         (INFINITE, _) | (_, INFINITE) => None,
         (d, n) => Some(Instant::now() + Duration::from_micros(d as u64 * n.max(1) as u64)),
     };
     PLAYING.lock().unwrap()[e.pad as usize][e.slot()] = Play {
-        level: level(&e),
+        level: level(e),
         ends: Some(ends),
     };
+}
+
+/// An effect the port works out itself, for a version of a game without force feedback: as if
+/// the game had made a constant force (`periodic` false) or a periodic effect on its pad `pad`
+/// (0 or 1), played on the pad's motors as the game's own effects are.
+#[derive(Clone, Copy)]
+pub struct PortEffect {
+    pub pad: u32,
+    pub periodic: bool,
+}
+
+impl PortEffect {
+    fn effect(&self, magnitude: f32, duration: Option<Duration>) -> Effect {
+        Effect {
+            pad: self.pad.min(1),
+            kind: if self.periodic {
+                DIEFT_PERIODIC
+            } else {
+                DIEFT_CONSTANTFORCE
+            },
+            duration: duration.map_or(INFINITE, |d| d.as_micros().min(INFINITE as u128 - 1) as u32),
+            gain: 1.0,
+            magnitude: magnitude.clamp(0.0, 1.0),
+        }
+    }
+
+    /// Whether it plays (GetEffectStatus).
+    pub fn playing(&self) -> bool {
+        let e = self.effect(0.0, None);
+        PLAYING.lock().unwrap()[e.pad as usize][e.slot()].playing(Instant::now())
+    }
+
+    /// Start it at `magnitude` (0...1) for `duration` (None: until stopped).
+    pub fn start(&self, magnitude: f32, duration: Option<Duration>) {
+        play(&self.effect(magnitude, duration), 1);
+    }
+
+    /// Its strength (0...1) from now on, whether it plays or not (SetParameters without
+    /// DIEP_START).
+    pub fn set(&self, magnitude: f32) {
+        let e = self.effect(magnitude, None);
+        PLAYING.lock().unwrap()[e.pad as usize][e.slot()].level = level(&e);
+    }
+
+    /// Stop it.
+    pub fn stop(&self) {
+        let e = self.effect(0.0, None);
+        PLAYING.lock().unwrap()[e.pad as usize][e.slot()].ends = None;
+    }
 }
 
 /// SetParameters(DIEFFECT, flags): DIEP_START (re)starts it.

@@ -71,3 +71,8 @@
 0x73add8 g_car_shading  the race's CarShading (config [0x7d8ac8]+0xaf4: 0 Flat, 1 Gouraud, 2 Reflection, 3 Glenz; DetailMode presets other than Custom set it, Max 3); Glenz only with Direct3D (renderer type 1 [[0x77d964]]): 0x4724b8, menu 0x48431f/0x485f26 (patched: glenz.rs)
 0x739f2c g_glenz  1 with Glenz: reflecting faces drawn twice (0x458092: Glenz reflection map [0x520f10], list 0x520f14; 0x45896b: Phong map [0x520f18], list 0x520f1c), the maps loaded in GeometryEngineInit 0x45112f
 0x459b08 D3D_Scene  Direct3D's polygon lists; the Phong list added on (one+one, no fog, z bias 16: 0x45a37a). Glide_Scene draws 0x520f14 but only empties 0x520f1c (0x4bce84): drawn after it by glenz.rs
+0x434ad4 FF_Frame  force feedback each race frame (from 0x474b19, eax the player's car = record + 0x21f, edx the track's surfaces, arg the time step): every 0.16 s a crash (car+0x2bc wall, +0x2c0 car hit) starts the constant force 0x51c2fc, the road (surfaces under the wheels +0x144/+0x148 where +0x134/+0x138, their +0x48 spinwheellimit; speed car+0x308; car+0x90, +0x94, +0xcc) sets the triangle 0x51c348; the spring 0x51c394 from the speed. 1.0 has none: force_v10.rs
+0x4344e4 FF_Make  EnumEffects callback: constant force (150 ms, 0x51c2c8), triangle (endless, 2500, 50 ms, 0x51c314), spring (0x51c360)
+0x434a34 FF_Stop  stops and releases the effects (race end, 0x47425d)
+0x4a2b58 Car_Crash  two cars' bodies (eax, its +0x48 speed): the push into [0x7e4148] when eax is the player's body [0x7e4144] (1.0: 0x480400, kept nowhere; force_v10 takes it at 0x42b6d8 from 0x480a9d)
+0x4a1c80 Wall_Crash  sets body+4 (car+0x2bc); 0x4a3cc4 clears body+4/+8 each step

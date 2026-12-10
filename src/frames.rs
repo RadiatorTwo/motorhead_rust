@@ -138,6 +138,13 @@ pub fn race_frame(c: &mut Cpu) {
     }
     let t0 = Instant::now();
     call_original(c, RACE_FRAME.at());
+    if crate::hooks::v10() {
+        // the 1.0 version has no force feedback: the reference version's, worked out
+        if f == 1 {
+            crate::force_v10::race_start();
+        }
+        crate::force_v10::frame();
+    }
     if race_log() {
         FRAME_NS.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }

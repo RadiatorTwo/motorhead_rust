@@ -56,6 +56,7 @@ pub fn all() -> Vec<(u32, Hook)> {
     if v10 {
         // the 1.0 version's own (its addresses)
         all.push((crate::sound::DUE, crate::sound::due));
+        all.push((crate::force_v10::ADD, crate::force_v10::push_add));
     }
     all
 }

@@ -126,7 +126,13 @@ link order, many changed, some new or gone.
   frames (race frame 45a210, clock 48a78c, race draw 45c7c4: 60 Hz logic, pictures between,
   cars and camera interpolated: players 0x2ab4 apart, statics per version), pad (control
   value 426970, joystick poll 41fb88: analog steering, bindings, the race's menu, the menus'
-  D-pad). 1.0 has no force feedback (no rumble there). Sound (`sound.rs`): 1.0 mixes into the primary buffer
+  D-pad). 1.0 has no force feedback of its own (no CreateEffect in it, issue #21): the
+  reference version's per-frame effects (0x434ad4) worked out in `force_v10.rs` from the
+  same car fields (all at the same place in 1.0's car, checked), the 1.0 track's surfaces
+  (0x37c apart) and the car crash's push taken at 0x42b6d8 (1.0 keeps it nowhere); played
+  through `dinput::PortEffect`. Tested by script on 1.0: road 0.109 standing up to 0.269 flat
+  out, 0.80 spinning start, wall crashes up to 1.0 (as measured on the reference). Felt by the
+  user on the Xbox pad (road and crashes). Sound (`sound.rs`): 1.0 mixes into the primary buffer
   from a timer, a block ahead; kept two ahead and started again when the play cursor passed
   them. The race's sound was silent after its start: the picture's buffer swap paced in
   `without_turn`, which gave the turn away inside `hold_turn`; the sound timer ran inside the

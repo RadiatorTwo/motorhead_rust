@@ -45,3 +45,7 @@
 7d92d0 74fa7c   # the graphics menu's resolutions
 7ddbfc 7529dc   # the control options' assignment state (0 none)
 73807c 702f58   # Key_Name's buffer
+747e24 712be4   # the player's record number
+73aed0 705c68   # the track (its surfaces at +0x1e8c, 1.0 +0x1d8c; 0x4c0 apart, 1.0 0x37c)
+441c60 42b6d8   # vector add (eax = edx + ebx)
+4a2b58 480400   # Car_Crash
