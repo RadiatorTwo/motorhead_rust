@@ -517,6 +517,10 @@ Framework in `crates/`: copied from recomp_kit 29f5eb9 2026-11-25, brought up to
   surface only while drawing into the window (`gl.rs` take_surface/release_surface), else
   current surfaceless. Checked in WSL: the panic gone, rec8 races under X11. Wayland in WSLg
   itself crashes in libEGL_mesa in the menu (old build too): not ours.
+- [x] Linux: the loading picture stayed over the race (2026-12-12, NVIDIA, Wayland): the present
+  thread's context, first current surfaceless, kept GL_NONE as draw/read buffer once it got the
+  window, so Glide's pictures never reached it (`MOTORHEAD_PRESENT=0` showed the race).
+  `Shared::present` sets BACK after `take_surface`, as recomp_kit (Expendable's issue #2).
 
 ## Kit (taken over into recomp_kit 358ec43, 2026-11-25)
 
