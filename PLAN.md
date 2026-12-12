@@ -1,5 +1,20 @@
 # PLAN — Motorhead
 
+## Issue #21 (2026-12-12): every control on every binding
+
+- Report (log): the G29's clutch (gilrs: LeftTrigger2) could not be the hand brake. Bindings
+  took only a pad's own controls, and with a learned brake pedal the wheel's triggers were
+  replaced.
+- Done: each Gamepad binding also takes devices' controls (`pad::DEVICES`, registry
+  `<value>Devices`, `dinput::controls_to_bytes`): while a binding waits, a wheel's control
+  (steering learned or a pedal bound: all of them) or one gilrs does not know on any pad is
+  learned by moving it (`dinput::learned_binding`, buttons when pressed), else the pad's own
+  control by our numbers as before. Analog as moved (`Pad::device`, up to 16, recorded and
+  replayed as `pad@D0`...). `Wheel gas`/`Wheel brake` rows gone: their values move once into
+  Accelerate and Brake (`dinput::old_pedals`). A device with a pedal bound: its gilrs
+  triggers are not read. Only `Wheel steering` stays its own row.
+- Open: the tester checks it on the G29 (here: the rec1 replay runs through; no wheel here).
+
 ## Issue #15 (2026-12-07): racing wheels (Logitech G29)
 
 - Report: steering works, the car drives backwards or accelerates on its own. Likely cause

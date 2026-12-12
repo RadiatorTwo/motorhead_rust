@@ -1233,7 +1233,9 @@ impl App {
         if start && capturing {
             let _ = m.pad(15, PadMenu::None, &mut actions);
         }
-        for b in (0..32).filter(|&b| (now & !held) >> b & 1 != 0) {
+        // a control just learned: its press (a wheel's button) is not the menu's
+        let pressed = if learned { 0 } else { now & !held };
+        for b in (0..32).filter(|&b| pressed >> b & 1 != 0) {
             // our button numbers (`dinput::CONTROLS`)
             let what = match b {
                 11 => PadMenu::Up,

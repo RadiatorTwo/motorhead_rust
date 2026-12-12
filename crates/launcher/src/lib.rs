@@ -380,7 +380,11 @@ impl App {
                         if let Some((_, _, before)) = capture.filter(|_| waiting) {
                             let held = dinput::held();
                             let new = held & !before;
-                            if new != 0 {
+                            // a wheel's control or one gilrs does not know first, else the pad's own
+                            if let Some(a) = dinput::learned_binding() {
+                                bind(Bound::Device(a));
+                                capture = None;
+                            } else if new != 0 {
                                 bind(Bound::Pad(new.trailing_zeros()));
                                 capture = None;
                             } else {
@@ -389,11 +393,15 @@ impl App {
                             }
                         }
                         let waiting = capture.is_some_and(|c| c.1 == i);
-                        let shown = if waiting { "Press a button or push a stick...".into() } else { text() };
+                        let shown = if waiting { "Press a button, push a stick or a pedal...".into() } else { text() };
                         match binding_row(look, ui, row.name, row.note, shown, waiting, "Add") {
-                            Some(true) if waiting => capture = None,
+                            Some(true) if waiting => {
+                                dinput::learn_stop();
+                                capture = None;
+                            }
                             Some(true) => {
                                 dinput::poll_outside();
+                                dinput::learn_start();
                                 capture = Some((k, i, dinput::held()));
                             }
                             Some(false) => clear(),

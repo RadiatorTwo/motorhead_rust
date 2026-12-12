@@ -19,10 +19,9 @@ use std::io::Write;
 use std::sync::Mutex;
 
 /// The pad's controls (`dinput::CONTROLS`).
-const PAD_CONTROLS: usize = 20;
+const PAD_CONTROLS: usize = super::dinput::CONTROLS.len();
 
 /// The items for the input events, in order (pure: what the file gets).
-#[derive(Default)]
 pub struct Recorder {
     /// keys and mouse buttons held: their item (without its hold) and since when
     held: Vec<(String, u64)>,
@@ -31,6 +30,17 @@ pub struct Recorder {
     moved: Option<(u64, i32, i32)>,
     /// the pad's controls as last seen, and since when (a value of 0 is not held)
     pad: [(f32, u64); PAD_CONTROLS],
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Recorder {
+            held: Vec::new(),
+            mouse: (0, 0),
+            moved: None,
+            pad: [(0.0, 0); PAD_CONTROLS],
+        }
+    }
 }
 
 impl Recorder {

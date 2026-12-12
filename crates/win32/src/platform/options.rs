@@ -51,12 +51,14 @@ pub enum Kind {
     ),
 }
 
-/// What a binding row gets: a key (its DirectInput code) or a pad control (the game's
-/// numbering, as `pad` gets it).
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// What a binding row gets: a key (its DirectInput code), a pad control (the game's
+/// numbering, as `pad` gets it) or a device's control (a wheel's, its pedals, one gilrs does not
+/// know: `dinput::learned_binding`).
+#[derive(Clone, PartialEq, Debug)]
 pub enum Bound {
     Key(u8),
     Pad(u32),
+    Device(super::dinput::WheelAxis),
 }
 
 impl Row {
@@ -389,8 +391,7 @@ impl Menu {
         self.sel = k;
         match self.rows().get(k).map(|r| &r.kind) {
             None => return Err(()),
-            Some(Kind::Bind(..)) => self.capture = Some(k),
-            Some(Kind::Learn(..)) => {
+            Some(Kind::Bind(..) | Kind::Learn(..)) => {
                 self.capture = Some(k);
                 super::dinput::learn_start();
             }
@@ -473,19 +474,26 @@ impl Menu {
         super::dinput::learn_stop();
     }
 
-    /// While a wheel control's row waits (each pump): the control moved, if any, is taken.
-    /// Returns whether it was (the menu is drawn again).
+    /// While a wheel control's row or a binding waits (each pump, before the pad's presses): the
+    /// control moved, if any, is taken (a binding: a device's control, `dinput::learned_binding`).
+    /// Returns whether it was (the menu is drawn again; the pad's presses now are not the menu's).
     pub fn learn(&mut self) -> bool {
-        if !self.learning() {
-            return false;
-        }
-        let Some(a) = super::dinput::learned() else {
+        let Some(k) = self.capture else {
             return false;
         };
-        if let Some(Kind::Learn(_, learned, _)) =
-            self.capture.take().and_then(|k| self.rows().get(k)).map(|r| &r.kind)
-        {
-            learned(a);
+        let a = match self.rows().get(k).map(|r| &r.kind) {
+            Some(Kind::Learn(..)) => super::dinput::learned(),
+            Some(Kind::Bind(..)) => super::dinput::learned_binding(),
+            _ => None,
+        };
+        let Some(a) = a else {
+            return false;
+        };
+        self.capture = None;
+        match self.rows().get(k).map(|r| &r.kind) {
+            Some(Kind::Learn(_, learned, _)) => learned(a),
+            Some(Kind::Bind(_, bind, _)) => bind(Bound::Device(a)),
+            _ => {}
         }
         true
     }

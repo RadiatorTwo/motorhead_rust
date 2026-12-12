@@ -12,6 +12,9 @@
 //!   stick and the D-pad steer, RT accelerates, LT brakes (both analog), RB/LB change gear,
 //!   A handbrake, B horn, Y rear view, X the next camera, Start the game's menu. The next camera: in-car, out-car, the
 //!   cinematic one, again in-car (the layout's three camera tasks, `next_camera`).
+//! - Any binding also takes devices' controls (`DEVICES`, learned by moving them: a wheel's
+//!   pedals and buttons, controls gilrs does not know), analog as they are moved (issue #21: the
+//!   clutch pedal as hand brake). Only the wheel's steering is its own row.
 //! - In a race the layout's pad codes (joystick, the pad's extra buttons) get no answer: the
 //!   pad does only what its bindings say.
 //! - In the menus the game takes the pad's first button (ours: RT) to confirm: there A is
@@ -235,6 +238,58 @@ fn set_bound(k: usize, v: u32) {
     advapi32::set_value("", BINDS[k].value, 4, &v.to_le_bytes());
 }
 
+/// Each binding's device controls (a wheel's pedals and buttons, controls gilrs does not know;
+/// REG_BINARY `<value>Devices`, `dinput::controls_to_bytes`). None: not read yet.
+static DEVICES: Mutex<Option<Vec<Vec<dinput::WheelAxis>>>> = Mutex::new(None);
+
+/// The bindings' device controls, read once: the pedals earlier versions learned (Wheel gas,
+/// Wheel brake) become Accelerate's and Brake's.
+fn with_devices<T>(f: impl FnOnce(&mut Vec<Vec<dinput::WheelAxis>>) -> T) -> T {
+    let mut d = DEVICES.lock().unwrap();
+    let d = d.get_or_insert_with(|| {
+        let mut d: Vec<_> = BINDS
+            .iter()
+            .map(|b| {
+                advapi32::value("", &format!("{}Devices", b.value))
+                    .map_or(Vec::new(), |(_, d)| dinput::controls_from_bytes(&d))
+            })
+            .collect();
+        for (task, old) in [ACCELERATE, BRAKE].into_iter().zip(dinput::old_pedals()) {
+            if let (Some(a), Some(k)) = (old, BINDS.iter().position(|b| b.does == Does::Task(task)))
+            {
+                d[k].push(a);
+                save_devices(k, &d[k]);
+            }
+        }
+        dinput::set_device_controls(d.concat());
+        d
+    });
+    f(d)
+}
+
+fn save_devices(k: usize, v: &[dinput::WheelAxis]) {
+    let name = format!("{}Devices", BINDS[k].value);
+    advapi32::set_value("", &name, 3, &dinput::controls_to_bytes(v));
+}
+
+/// Binding k's device controls become `v` (none beyond `dinput::DEVICE_CONTROLS` in all).
+fn set_devices(k: usize, v: Vec<dinput::WheelAxis>) {
+    with_devices(|d| {
+        let others: usize = d.iter().map(Vec::len).sum::<usize>() - d[k].len();
+        if others + v.len() > dinput::DEVICE_CONTROLS {
+            return;
+        }
+        save_devices(k, &v);
+        d[k] = v;
+        dinput::set_device_controls(d.concat());
+    });
+}
+
+/// The bindings read (the pads need their device controls before the race: `dinput`).
+pub fn load() {
+    with_devices(|_| ());
+}
+
 /// The settings menu's Gamepad page: a row per binding (Enter, then the pad's control: added;
 /// X or Delete: none), then the stick's dead zone, force feedback and road rumble.
 pub fn options() -> Vec<Row> {
@@ -300,7 +355,13 @@ pub fn options() -> Vec<Row> {
                 (
                     choices
                         .iter()
-                        .map(|&v| if v == 0 { "Off".into() } else { format!("{v}%") })
+                        .map(|&v| {
+                            if v == 0 {
+                                "Off".into()
+                            } else {
+                                format!("{v}%")
+                            }
+                        })
                         .collect(),
                     choices.iter().position(|&v| v == s.get()).unwrap_or(0),
                 )
@@ -318,48 +379,31 @@ pub fn options() -> Vec<Row> {
         "How strongly crashes and the road shake the wheel",
         &wheel_force::EFFECTS,
     );
-    let wheel = [
-        (
-            dinput::STEERING,
-            "Wheel steering",
-            "Enter, then turn the wheel to the right. X or Delete clears",
-        ),
-        (
-            dinput::GAS,
-            "Wheel gas",
-            "Enter, then press the gas pedal down. X or Delete clears",
-        ),
-        (
-            dinput::BRAKE,
-            "Wheel brake",
-            "Enter, then press the brake pedal down. X or Delete clears",
-        ),
-    ]
-    .map(|(k, name, note)| {
-        Row::learn(
-            name,
-            note,
-            move || dinput::wheel_axis(k).map_or("-".into(), |a| a.device),
-            move |mut a| {
-                if k == dinput::STEERING {
-                    // a wheel's middle, wherever it was turned when learning began
-                    a.rest = 0.0;
-                }
-                dinput::set_wheel(k, Some(a));
-            },
-            move || dinput::set_wheel(k, None),
-        )
-    });
+    let steering = Row::learn(
+        "Wheel steering",
+        "Enter, then turn the wheel to the right. X or Delete clears",
+        || dinput::steering().map_or("-".into(), |a| a.device),
+        |mut a| {
+            // a wheel's middle, wherever it was turned when learning began
+            a.rest = 0.0;
+            dinput::set_steering(Some(a));
+        },
+        || dinput::set_steering(None),
+    );
     (0..BINDS.len())
         .map(|k| {
             Row::bind(
                 BINDS[k].name,
-                "Enter, then a pad button or stick direction to add it. X or Delete clears",
+                "Enter, then a button, stick direction, pedal or a wheel's control to add it. \
+                 X or Delete clears",
                 move || {
                     let v = bound(k);
                     let names: Vec<_> = (0..CONTROLS)
                         .filter(|&c| v >> c & 1 != 0)
-                        .map(dinput::control_name)
+                        .map(|c| dinput::control_name(c).to_string())
+                        .chain(with_devices(|d| {
+                            d[k].iter().map(|a| a.name()).collect::<Vec<_>>()
+                        }))
                         .collect();
                     if names.is_empty() {
                         "-".into()
@@ -367,27 +411,41 @@ pub fn options() -> Vec<Row> {
                         names.join(", ")
                     }
                 },
-                move |b| {
-                    // the pad's buttons, Start and the sticks' directions only (keys stay the
-                    // game's layout's)
-                    if let Bound::Pad(c) = b
-                        && c < CONTROLS
-                    {
-                        set_bound(k, bound(k) | 1 << c);
+                move |b| match b {
+                    // the pad's buttons, Start, the sticks' directions and devices' controls
+                    // (keys stay the game's layout's)
+                    Bound::Pad(c) if c < CONTROLS => set_bound(k, bound(k) | 1 << c),
+                    Bound::Device(a) => {
+                        let mut v = with_devices(|d| d[k].clone());
+                        // an axis may go both ways (each its own binding)
+                        let same = |b: &dinput::WheelAxis| {
+                            (&b.device, b.code, b.full) == (&a.device, a.code, a.full)
+                        };
+                        if !v.iter().any(same) {
+                            v.push(a);
+                            set_devices(k, v);
+                        }
                     }
+                    _ => {}
                 },
-                move || set_bound(k, 0),
+                move || {
+                    set_bound(k, 0);
+                    set_devices(k, Vec::new());
+                },
             )
         })
-        .chain([dead, ff, road])
-        .chain(wheel)
-        .chain([turn, centring, effects])
+        .chain([dead, ff, road, steering, turn, centring, effects])
         .collect()
 }
 
-/// How strongly binding k's controls are held (the triggers analog).
+/// How strongly binding k's controls are held (the triggers and pedals analog).
 fn held(k: usize, p: &dinput::Pad) -> f32 {
     let v = bound(k);
+    // binding k's device controls in `Pad::device` (all bindings' in order)
+    let devices = with_devices(|d| {
+        let first: usize = d[..k].iter().map(Vec::len).sum();
+        first..first + d[k].len()
+    });
     (0..CONTROLS)
         .filter(|&c| v >> c & 1 != 0)
         .map(|c| match c {
@@ -397,6 +455,7 @@ fn held(k: usize, p: &dinput::Pad) -> f32 {
             c if c >= dinput::DIRECTION => pushed(c - dinput::DIRECTION, p),
             _ => (p.buttons() >> c & 1) as f32,
         })
+        .chain(p.device.get(devices).into_iter().flatten().copied())
         .fold(0.0, f32::max)
 }
 
@@ -405,7 +464,11 @@ fn held(k: usize, p: &dinput::Pad) -> f32 {
 /// turned.
 fn pushed(d: u32, p: &dinput::Pad) -> f32 {
     let axis = (d / 2) as usize;
-    let s = if d % 2 == 0 { -p.stick[axis] } else { p.stick[axis] };
+    let s = if d % 2 == 0 {
+        -p.stick[axis]
+    } else {
+        p.stick[axis]
+    };
     if p.wheel && axis == 0 {
         return (s * 100.0 / wheel_turn() as f32).clamp(0.0, 1.0);
     }

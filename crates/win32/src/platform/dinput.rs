@@ -88,6 +88,8 @@ pub struct Pad {
     pub triggers: [f32; 2],
     /// the left stick's x is a wheel's steering (`WheelAxis`): linear, no dead zone wanted
     pub wheel: bool,
+    /// the device controls (`set_device_controls`), each 0 (at rest) ... 1 (fully moved)
+    pub device: [f32; DEVICE_CONTROLS],
     buttons: u32,
     start: bool,
 }
@@ -221,9 +223,17 @@ fn read(g: &gilrs::Gamepad) -> Pad {
         triggers,
         buttons,
         wheel: false,
+        device: [0.0; DEVICE_CONTROLS],
         start: g.is_pressed(Button::Start),
     };
     wheel_into(g, &mut pad);
+    for (k, a) in BOUND.lock().unwrap().iter().enumerate() {
+        if a.device == g.name()
+            && let Some(v) = analog(g, a.code)
+        {
+            pad.device[k] = a.amount(v).clamp(0.0, 1.0);
+        }
+    }
     pad
 }
 
@@ -408,7 +418,7 @@ fn update(in_game: bool) {
             }
         }));
         // the learned steering wheel, when connected (its forces: `wheel_force`)
-        let steering = wheel_axis(STEERING).map(|a| a.device);
+        let steering = steering().map(|a| a.device);
         wheel = g
             .gamepads()
             .find(|(_, p)| Some(p.name()) == steering.as_deref())
@@ -436,7 +446,8 @@ fn update(in_game: bool) {
             v[k] = v[k].max(p.triggers[k]);
         }
         v[15] = p.start as u8 as f32;
-        v[16..].copy_from_slice(&[p.stick[0], -p.stick[1], p.stick[2], -p.stick[3]]);
+        v[16..20].copy_from_slice(&[p.stick[0], -p.stick[1], p.stick[2], -p.stick[3]]);
+        v[20..].copy_from_slice(&p.device);
         super::record::pad(&v);
     }
     if in_game {
@@ -507,6 +518,7 @@ fn together<'a>(pads: impl IntoIterator<Item = &'a Pad>) -> Pad {
                 a.triggers[1].max(p.triggers[1]),
             ],
             wheel: l.wheel,
+            device: std::array::from_fn(|k| a.device[k].max(p.device[k])),
             buttons: a.buttons | p.buttons,
             start: a.start || p.start,
         }
@@ -533,10 +545,12 @@ fn pad(n: u32) -> Pad {
 }
 
 /// The scripted pad's controls (<PREFIX>_INPUT `pad@A*500`, `pad@LX=-1*1000`): our buttons in
-/// order (the D-pad's too), then Start and both sticks' axes (y up, as gilrs has it).
-pub const CONTROLS: [&str; 20] = [
+/// order (the D-pad's too), then Start, both sticks' axes (y up, as gilrs has it) and the device
+/// controls (`Pad::device`, 0...1).
+pub const CONTROLS: [&str; 20 + DEVICE_CONTROLS] = [
     "RT", "LT", "B", "A", "X", "Y", "LB", "RB", "Back", "R3", "L3", "Up", "Down", "Left", "Right",
-    "Start", "LX", "LY", "RX", "RY",
+    "Start", "LX", "LY", "RX", "RY", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9",
+    "D10", "D11", "D12", "D13", "D14", "D15",
 ];
 
 /// Set one control of the scripted pad (`CONTROLS[k]`): held when `v` is not 0, or the axis' value.
@@ -558,7 +572,8 @@ pub fn script(k: usize, v: f32) {
         16 => p.stick[0] = v,
         17 => p.stick[1] = -v,
         18 => p.stick[2] = v,
-        _ => p.stick[3] = -v,
+        19 => p.stick[3] = -v,
+        _ => p.device[k - 20] = v.clamp(0.0, 1.0),
     }
 }
 
@@ -1418,18 +1433,22 @@ pub fn player_pad(p: u32) -> Option<Pad> {
 
 pub const IMPORTS: &[Import] = &[("DirectInputCreateA", 4, direct_input_create)];
 
-// ---- wheels -------------------------------------------------------------------------------------
+// ---- wheels and other devices' controls ---------------------------------------------------------
 
-/// A wheel's analog control, learned on the settings menu (`learn_start`, `learned`): the
-/// device (gilrs' name of it), gilrs' code (an axis, or a trigger as an analog button), its
-/// value at rest and fully moved. A wheel's pedals rest at one end of their axis (often the
-/// top: +1, going to -1 pressed), which a pad's trigger does not: learned, any way round works.
+/// One control of a device, learned on the settings menu by moving it (`learn_start`,
+/// `learned`, `learned_binding`): the device (gilrs' name of it), gilrs' code (an axis, a
+/// button, a trigger as an analog button), its value at rest and fully moved, gilrs' name of the
+/// code, whether it is analog (an axis or a trigger: a pedal). A wheel's pedals rest at one end
+/// of their axis (often the top: +1, going to -1 pressed), which a pad's trigger does not:
+/// learned, any way round works.
 #[derive(Clone, PartialEq, Debug)]
 pub struct WheelAxis {
     pub device: String,
     pub code: u32,
     pub rest: f32,
     pub full: f32,
+    pub what: String,
+    pub analog: bool,
 }
 
 impl WheelAxis {
@@ -1438,6 +1457,12 @@ impl WheelAxis {
         (v - self.rest) / (self.full - self.rest)
     }
 
+    /// As the settings menu shows it.
+    pub fn name(&self) -> String {
+        format!("{} {}", self.device, self.what)
+    }
+
+    /// The steering's registry value: code, rest, full, then the device's name.
     fn to_bytes(&self) -> Vec<u8> {
         [
             self.code.to_le_bytes(),
@@ -1457,48 +1482,129 @@ impl WheelAxis {
             rest: f32::from_le_bytes(word(1)?),
             full: f32::from_le_bytes(word(2)?),
             device: String::from_utf8(d.get(12..)?.to_vec()).ok()?,
+            what: String::new(),
+            analog: true,
         };
         (a.full != a.rest).then_some(a)
     }
 }
 
-/// The wheel's controls: steering (`full` turned right), gas, brake.
-pub const STEERING: usize = 0;
-pub const GAS: usize = 1;
-pub const BRAKE: usize = 2;
-/// Their registry values (REG_BINARY: code, rest, full, then the device's name).
-const WHEEL_VALUES: [&str; 3] = ["WheelSteering", "WheelGas", "WheelBrake"];
+/// Device controls as one registry value (REG_BINARY), each: code, rest, full (4 bytes each),
+/// analog (1), then the device's name and gilrs' name of the code (each a 2-byte length first).
+pub fn controls_to_bytes(controls: &[WheelAxis]) -> Vec<u8> {
+    let mut d = Vec::new();
+    for a in controls {
+        d.extend(a.code.to_le_bytes());
+        d.extend(a.rest.to_le_bytes());
+        d.extend(a.full.to_le_bytes());
+        d.push(a.analog as u8);
+        for s in [&a.device, &a.what] {
+            d.extend((s.len() as u16).to_le_bytes());
+            d.extend(s.bytes());
+        }
+    }
+    d
+}
 
-/// The wheel's controls (None at first: not read from the registry yet).
-static WHEEL: Mutex<Option<[Option<WheelAxis>; 3]>> = Mutex::new(None);
+/// `controls_to_bytes` read back (what cannot be read is left out).
+pub fn controls_from_bytes(mut d: &[u8]) -> Vec<WheelAxis> {
+    fn take<'a>(d: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+        let (a, b) = d.split_at_checked(n)?;
+        *d = b;
+        Some(a)
+    }
+    fn word(d: &mut &[u8]) -> Option<[u8; 4]> {
+        take(d, 4)?.try_into().ok()
+    }
+    fn text(d: &mut &[u8]) -> Option<String> {
+        let n = u16::from_le_bytes(take(d, 2)?.try_into().ok()?);
+        String::from_utf8(take(d, n as usize)?.to_vec()).ok()
+    }
+    let mut out = Vec::new();
+    while !d.is_empty() {
+        let one = (|| {
+            Some(WheelAxis {
+                code: u32::from_le_bytes(word(&mut d)?),
+                rest: f32::from_le_bytes(word(&mut d)?),
+                full: f32::from_le_bytes(word(&mut d)?),
+                analog: take(&mut d, 1)?[0] != 0,
+                device: text(&mut d)?,
+                what: text(&mut d)?,
+            })
+        })();
+        match one {
+            Some(a) if a.full != a.rest => out.push(a),
+            Some(_) => {}
+            None => break,
+        }
+    }
+    out
+}
 
-fn with_wheel<T>(f: impl FnOnce(&mut [Option<WheelAxis>; 3]) -> T) -> T {
-    let mut w = WHEEL.lock().unwrap();
-    f(w.get_or_insert_with(|| {
-        WHEEL_VALUES.map(|v| {
-            super::advapi32::value("", v).and_then(|(_, d)| WheelAxis::from_bytes(&d))
+/// The wheel's steering (`full` turned right): its registry value (`WheelAxis::to_bytes`).
+const STEERING_VALUE: &str = "WheelSteering";
+/// Where earlier versions kept the gas and brake pedals (now device controls of the game's
+/// bindings: `old_pedals`).
+const OLD_PEDALS: [&str; 2] = ["WheelGas", "WheelBrake"];
+
+/// The steering (None at first: not read from the registry yet).
+static STEERING_AXIS: Mutex<Option<Option<WheelAxis>>> = Mutex::new(None);
+
+/// The wheel's steering.
+pub fn steering() -> Option<WheelAxis> {
+    STEERING_AXIS
+        .lock()
+        .unwrap()
+        .get_or_insert_with(|| {
+            super::advapi32::value("", STEERING_VALUE).and_then(|(_, d)| WheelAxis::from_bytes(&d))
         })
-    }))
+        .clone()
 }
 
-/// Wheel control k (`STEERING`, `GAS`, `BRAKE`).
-pub fn wheel_axis(k: usize) -> Option<WheelAxis> {
-    with_wheel(|w| w[k].clone())
-}
-
-/// Set wheel control k (None: none) and save it.
-pub fn set_wheel(k: usize, a: Option<WheelAxis>) {
+/// Set the steering (None: none) and save it.
+pub fn set_steering(a: Option<WheelAxis>) {
     let d = a.as_ref().map_or(Vec::new(), WheelAxis::to_bytes);
-    super::advapi32::set_value("", WHEEL_VALUES[k], 3, &d);
-    with_wheel(|w| w[k] = a);
+    super::advapi32::set_value("", STEERING_VALUE, 3, &d);
+    *STEERING_AXIS.lock().unwrap() = Some(a);
 }
 
-/// The device has a pedal learned (its triggers' presses are then not its pedals').
+/// The gas and brake pedals earlier versions learned, once (their registry values cleared).
+pub fn old_pedals() -> [Option<WheelAxis>; 2] {
+    OLD_PEDALS.map(|v| {
+        let a = super::advapi32::value("", v).and_then(|(_, d)| WheelAxis::from_bytes(&d))?;
+        super::advapi32::set_value("", v, 3, &[]);
+        Some(a)
+    })
+}
+
+/// How many device controls the game's bindings can have (`Pad::device`).
+pub const DEVICE_CONTROLS: usize = 16;
+
+/// The device controls the game's bindings have, in `Pad::device`'s order.
+static BOUND: Mutex<Vec<WheelAxis>> = Mutex::new(Vec::new());
+
+/// The device controls the game's bindings have (at most `DEVICE_CONTROLS`).
+pub fn set_device_controls(controls: Vec<WheelAxis>) {
+    *BOUND.lock().unwrap() = controls.into_iter().take(DEVICE_CONTROLS).collect();
+}
+
+/// The device has a pedal bound (an analog device control): its triggers as gilrs maps them
+/// are not read (a wheel's other pedal, the clutch, is often one of them).
 fn has_pedals(device: &str) -> bool {
-    with_wheel(|w| w[GAS..].iter().flatten().any(|a| a.device == device))
+    BOUND
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|a| a.analog && a.device == device)
 }
 
-/// A pad's analog value of `code`: an axis, else an analog button (a trigger).
+/// The device is a wheel: its steering learned, or a pedal bound. All its controls are taken
+/// as device controls when bound (gilrs' mapping of a wheel is no pad's).
+fn is_wheel(device: &str) -> bool {
+    steering().is_some_and(|a| a.device == device) || has_pedals(device)
+}
+
+/// A pad's analog value of `code`: an axis, else a button (an analog trigger, 0...1).
 fn analog(g: &gilrs::Gamepad, code: u32) -> Option<f32> {
     let s = g.state();
     s.axes()
@@ -1511,42 +1617,52 @@ fn analog(g: &gilrs::Gamepad, code: u32) -> Option<f32> {
         })
 }
 
-/// A wheel's learned controls into its pad: steering the left stick's x, gas the right trigger,
-/// brake the left one (each not learned stays as gilrs maps it); a wheel has no sticks else
-/// (its pedals often come as one).
+/// A wheel's steering into its pad (the left stick's x); a wheel has no sticks else (its pedals
+/// often come as one). With a pedal bound its triggers as gilrs maps them are not read.
 fn wheel_into(g: &gilrs::Gamepad, pad: &mut Pad) {
-    with_wheel(|w| {
-        let get = |k: usize| {
-            let a = w[k].as_ref().filter(|a| a.device == g.name())?;
-            let v = analog(g, a.code)?;
-            Some(if k == STEERING {
-                // an axis grows to the right (HID's way), whichever way it was moved when
-                // learned (moved left, a learned `full` turned it round)
-                (v - a.rest) / (a.full - a.rest).abs()
-            } else {
-                a.amount(v)
-            })
-        };
-        if !w.iter().flatten().any(|a| a.device == g.name()) {
-            return;
-        }
-        if let Some(v) = get(STEERING) {
-            pad.stick[0] = v.clamp(-1.0, 1.0);
-            pad.wheel = true;
-        }
-        pad.stick[1..].fill(0.0);
-        for (t, k) in [(0, GAS), (1, BRAKE)] {
-            if let Some(v) = get(k) {
-                pad.triggers[t] = v.clamp(0.0, 1.0);
-                pad.buttons = pad.buttons & !(1 << t) | ((pad.triggers[t] > 0.3) as u32) << t;
-            }
-        }
-    });
+    let steer = steering().filter(|a| a.device == g.name());
+    let pedals = has_pedals(g.name());
+    if steer.is_none() && !pedals {
+        return;
+    }
+    if let Some(a) = steer
+        && let Some(v) = analog(g, a.code)
+    {
+        // an axis grows to the right (HID's way), whichever way it was moved when learned
+        // (moved left, a learned `full` turned it round)
+        pad.stick[0] = ((v - a.rest) / (a.full - a.rest).abs()).clamp(-1.0, 1.0);
+        pad.wheel = true;
+    }
+    pad.stick[1..].fill(0.0);
+    if pedals {
+        pad.triggers = [0.0; 2];
+        pad.buttons &= !3;
+    }
 }
 
-/// Every pad's analog values for learning: axes, and the triggers (the analog buttons; a pad's
-/// other buttons are no wheel's, and its A starts the learning).
-fn analog_values() -> Vec<(String, u32, bool, f32)> {
+/// What a control is, for learning.
+#[derive(Clone, Copy, PartialEq)]
+enum Sort {
+    Axis,
+    /// a trigger as an analog button
+    Trigger,
+    Button,
+}
+
+/// One control as seen when learning: device, code, sort, gilrs knows it (a pad's own), gilrs'
+/// name of it, its value.
+#[derive(Clone)]
+struct Seen {
+    device: String,
+    code: u32,
+    sort: Sort,
+    known: bool,
+    what: String,
+    v: f32,
+}
+
+/// Every pad's controls now, for learning.
+fn controls_now() -> Vec<Seen> {
     GILRS.with(|g| {
         let g = g.borrow();
         let Some(Some(g)) = g.as_ref() else {
@@ -1555,27 +1671,38 @@ fn analog_values() -> Vec<(String, u32, bool, f32)> {
         let mut v = Vec::new();
         for (_, p) in g.gamepads() {
             let s = p.state();
+            let triggers = [Button::RightTrigger2, Button::LeftTrigger2].map(|b| p.button_code(b));
+            let seen = |c: gilrs::ev::Code, sort, value| Seen {
+                device: p.name().to_string(),
+                code: c.into_u32(),
+                sort,
+                known: p.axis_or_btn_name(c).is_some(),
+                what: c.to_string(),
+                v: value,
+            };
             for (c, d) in s.axes() {
-                v.push((p.name().to_string(), c.into_u32(), true, d.value()));
+                v.push(seen(c, Sort::Axis, d.value()));
             }
-            for b in [Button::RightTrigger2, Button::LeftTrigger2] {
-                if let Some(c) = p.button_code(b)
-                    && let Some(d) = s.button_data(c)
-                {
-                    v.push((p.name().to_string(), c.into_u32(), false, d.value()));
-                }
+            for (c, d) in s.buttons() {
+                let sort = if triggers.contains(&Some(c)) {
+                    Sort::Trigger
+                } else {
+                    Sort::Button
+                };
+                v.push(seen(c, sort, d.value()));
             }
         }
         v
     })
 }
 
-/// The values when learning began (a control seen later: its first value), None: not learning.
-static LEARN: Mutex<Option<Vec<(String, u32, bool, f32)>>> = Mutex::new(None);
+/// The controls when learning began (a control seen later: its first value; a button's: 0, its
+/// lowest since), None: not learning.
+static LEARN: Mutex<Option<Vec<Seen>>> = Mutex::new(None);
 
-/// Begin learning a wheel control (main thread).
+/// Begin learning a control (main thread).
 pub fn learn_start() {
-    *LEARN.lock().unwrap() = Some(analog_values());
+    *LEARN.lock().unwrap() = Some(controls_now());
 }
 
 /// Stop learning.
@@ -1583,36 +1710,70 @@ pub fn learn_stop() {
     *LEARN.lock().unwrap() = None;
 }
 
-/// While learning (main thread): the first control moved past half its travel since it began,
-/// which ends the learning. Its rest is where it was, fully moved the end of its range it moves
-/// to (axes -1...1, triggers 0...1).
-pub fn learned() -> Option<WheelAxis> {
-    let now = analog_values();
+/// While learning (main thread): the first control `wanted` moved past half its travel since it
+/// began, which ends the learning. Its rest is where it was, fully moved the end of its range it
+/// moves to (axes -1...1, triggers and buttons 0...1); a button counts when pressed.
+fn learn(wanted: impl Fn(&Seen) -> bool) -> Option<WheelAxis> {
+    let now = controls_now();
     let mut learn = LEARN.lock().unwrap();
     let start = learn.as_mut()?;
-    for (device, code, axis, v) in now {
-        let Some(s) = start.iter().find(|s| s.0 == device && s.1 == code) else {
-            start.push((device, code, axis, v));
-            continue;
+    for c in now {
+        let k = start
+            .iter()
+            .position(|s| s.device == c.device && s.code == c.code)
+            .unwrap_or_else(|| {
+                // seen for the first time: an axis at its first value, a button at rest
+                let first = if c.sort == Sort::Button { 0.0 } else { c.v };
+                start.push(Seen {
+                    v: first,
+                    ..c.clone()
+                });
+                start.len() - 1
+            });
+        let s = &mut start[k];
+        if c.sort == Sort::Button {
+            // held when learning began (the press that began it): counts when pressed again
+            s.v = s.v.min(c.v);
+        }
+        let rest = s.v;
+        let moved = c.v - rest;
+        let counts = match c.sort {
+            Sort::Axis => moved.abs() >= 0.6,
+            Sort::Trigger => moved.abs() >= 0.5,
+            Sort::Button => moved >= 0.5,
         };
-        let rest = s.3;
-        if (v - rest).abs() < if axis { 0.6 } else { 0.5 } {
+        if !counts || !wanted(&c) {
             continue;
         }
-        let full = match (v > rest, axis) {
+        let full = match (moved > 0.0, c.sort) {
             (true, _) => 1.0,
-            (false, true) => -1.0,
-            (false, false) => 0.0,
+            (false, Sort::Axis) => -1.0,
+            (false, _) => 0.0,
         };
         *learn = None;
         return Some(WheelAxis {
-            device,
-            code,
+            device: c.device,
+            code: c.code,
             rest,
             full,
+            what: c.what,
+            analog: c.sort != Sort::Button,
         });
     }
     None
+}
+
+/// While learning the wheel's steering: an axis or trigger of any pad (a pad's other buttons are
+/// no wheel's, and its A starts the learning).
+pub fn learned() -> Option<WheelAxis> {
+    learn(|c| c.sort != Sort::Button)
+}
+
+/// While a binding waits: a wheel's control (`is_wheel`: any of them), or one gilrs does not know
+/// on any pad (a wheel's clutch, a button box's buttons). A pad's own controls go to the binding
+/// by our numbers instead (`held`).
+pub fn learned_binding() -> Option<WheelAxis> {
+    learn(|c| !c.known || is_wheel(&c.device))
 }
 
 // ---- the system keyboard and mouse ---------------------------------------------------------------
@@ -2011,12 +2172,41 @@ mod tests {
             code: 0x1_0002,
             rest: 1.0,
             full: -1.0,
+            what: String::new(),
+            analog: true,
         };
         assert_eq!(a.amount(1.0), 0.0);
         assert_eq!(a.amount(0.0), 0.5);
         assert_eq!(a.amount(-1.0), 1.0);
         assert_eq!(WheelAxis::from_bytes(&a.to_bytes()), Some(a));
         assert_eq!(WheelAxis::from_bytes(&[]), None);
+    }
+
+    /// A binding's device controls (a pedal, a button) saved as one value and read back; what is
+    /// cut off is left out.
+    #[test]
+    fn device_controls_saved() {
+        let pedal = WheelAxis {
+            device: "Logitech G29".into(),
+            code: 0x1_0003,
+            rest: 1.0,
+            full: -1.0,
+            what: "Axis(3)".into(),
+            analog: true,
+        };
+        let button = WheelAxis {
+            device: "Logitech G29".into(),
+            code: 0x2_0017,
+            rest: 0.0,
+            full: 1.0,
+            what: "Button(23)".into(),
+            analog: false,
+        };
+        let both = vec![pedal.clone(), button];
+        let d = controls_to_bytes(&both);
+        assert_eq!(controls_from_bytes(&d), both);
+        assert_eq!(controls_from_bytes(&d[..d.len() - 1]), vec![pedal]);
+        assert!(controls_from_bytes(&[]).is_empty());
     }
 
     /// The road's rumble: the share of it, its slow changes and short dips no more, a bump all.

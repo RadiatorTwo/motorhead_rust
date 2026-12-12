@@ -167,6 +167,7 @@ impl Game for MyGame {
 
     fn on_start(&self) {
         recomp::image::set_symbols(include_str!("../data/symbols.txt"));
+        pad::load();
     }
 }
 
