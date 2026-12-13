@@ -10,10 +10,22 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   frame (`src/scene.rs` -> `win32::platform::scene`), cleared at the race's end (0x474250).
   Checked: `MOTORHEAD_SCENE_PROBE=1` (every drawn object reachable, demo races over a lap),
   `MOTORHEAD_SCENE_DUMP=file.obj` rendered against a screenshot (the user: matches).
-- The world record holds a sun (W+0x38, unit vector, only the software renderer shades by
-  it); on the night track it lies flat (y 0): to decide with screenshots in Task 4.
+- Done: Task 4 (GPU scene, camera, sun), Task 5 (cascaded shadow maps, static casters kept
+  per cascade), Task 6 (Glide's shader darkens 3D pixels by STRENGTH 0.45; on until Task 7
+  only with `MOTORHEAD_SHADOWS=1..3`). World y is up; W+0x38 points towards the sun (checked:
+  cars lit on top, their shadows on the road). An AMD driver picked wrong cascades from a loop
+  over a vec4: the shader compares explicitly.
+- Sun data per track: Goldbridge (night) colour 143,137,105 x 0.65, ambient x 0.18; the demo
+  Bench1 (evening) 255,139,70 x 0.21, ambient x 0.16. The strength does not match the
+  pictures (Glide's light is baked in), so it cannot set the shadows' strength.
+- Later (the user, 2026-12-14): night tracks (Goldbridge: the light is the street lamps', the
+  sun's shadows fall from nowhere): weaker or no shadows there. Needs every track seen; quick
+  race offers Goldbridge only (the rest unlocked by the league?). Then a table by track or a
+  rule from the fog's/sky's brightness. The track's path [0x79eebc] (a pointer) is empty at
+  the race's first frame: find another way to know the track. Street lamp shadows: a project
+  of its own.
 - The game draws its own car shadows (option Shadow, 0x452784): replaced in Task 8.
-- Next: Task 4 (GPU scene, camera, sun), then shadow maps, the shader, the setting; 1.0 last.
+- Next: Task 7 (the Shadows setting), Task 8 (the game's car shadows), Task 9 (1.0).
 
 ## Issue #21 (2026-12-12): every control on every binding
 
