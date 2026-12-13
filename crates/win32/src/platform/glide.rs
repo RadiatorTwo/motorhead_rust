@@ -3007,6 +3007,19 @@ pub fn restore_picture() {
     with(|g, gl| g.kept_copy(gl, false));
 }
 
+/// The sun's shadow maps for this picture, before the race's 3D (what was batched is drawn
+/// first); nothing when shadows are off.
+pub fn shadow_pass() {
+    let Some(q) = super::shadow::quality() else {
+        return;
+    };
+    with(|g, gl| {
+        g.flush(gl);
+        super::scene::gpu_sync(gl);
+        super::shadow::render(gl, &q)
+    });
+}
+
 /// The coordinate space of the vertices that follow (None: screen pixels).
 pub fn set_space(space: Option<(u32, u32)>) {
     with(|g, gl| {
