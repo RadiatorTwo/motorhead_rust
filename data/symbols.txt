@@ -76,3 +76,16 @@
 0x434a34 FF_Stop  stops and releases the effects (race end, 0x47425d)
 0x4a2b58 Car_Crash  two cars' bodies (eax, its +0x48 speed): the push into [0x7e4148] when eax is the player's body [0x7e4144] (1.0: 0x480400, kept nowhere; force_v10 takes it at 0x42b6d8 from 0x480a9d)
 0x4a1c80 Wall_Crash  sets body+4 (car+0x2bc); 0x4a3cc4 clears body+4/+8 each step
+0x73aed0 g_track  the track's record: +0x1e84 the world (grid of cells, see Scene_Build), +0x1e88 passed beside it, +0x1e8c the surfaces
+0x450794 Scene_Build  the race's 3D into polygon lists: edx the world W -> [0x521214], ecx the object list -> [0x521210], arg 2 the view -> [0x52120c]; W+0x38 sun direction -> 0x521114; then Track_Draw, Objects_Draw (docs/superpowers/specs/2026-12-13-world-scene-layout.md)
+0x4bc2b4 Glide_SceneBuild  the renderer's +0x30: Scene_Build with the view copied to 0x80b9c8
+0x44f438 Track_Draw  the world's cells under the view: each cell's object (+0, points in world space) through Object_Draw (ebx 1)
+0x44f82c Objects_Draw  the list [0x521210] (0x77d984): LOD (+0xd0, next +0xd4), children (+0xd8, siblings +0xdc) composed with the parent, cell lights (0x44b818), car shadow 0x452784 with [0x4dc248]
+0x458bec Object_Draw  an object's faces (+0x9c, count +0x86, kinds 0..9 by table 0x458bc4) to Render_Polygons; edx the light list
+0x77d984 g_draw_list  the objects drawn besides the track, rebuilt each logic frame (0x4766e9..0x476ca4): the cars, the movers 0x77faf4 ([0x4e3c28] of them), 0 at the end
+0x77faf4 g_movers  the track's moving objects (pointers), their count [0x4e3c28]
+0x44b818 Object_Lights  a cell's point lights (list: [+0] light, [+4] next; light +4 place, +0x2c range) into the object's space (+0x84 direction, +0xb4 colour)
+0x443564 Light_Software  the software renderer's shading: ambient 0x5210e4 + sun (0x521120 in object space, colour 0x5210f0) + point lights
+0x452784 Car_Shadow  the game's shadow under a car (eax the object, its +0xb0 shadow points, default 0x4dc084) into the polygon lists; saves all but eax
+0x73adc4 g_opt_shadow  the race's Shadow option (config +0xae0) -> [0x4dc248] (0x45d138)
+0x4dc248 g_shadow_on  Objects_Draw draws car shadows (objects with +0xac != 0)
