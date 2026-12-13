@@ -254,11 +254,12 @@ pub fn picture(size: (u32, u32), paced: Duration, shown: Duration) {
         let (w, h) = size;
         log!(
             "settings: drawn at {w}x{h}, fullscreen {}, anti-aliasing {}x, filtering {}, \
-             distance sharpness {}",
+             distance sharpness {}, shadows {}",
             super::display::fullscreen(),
             super::glide::msaa(),
             super::glide::filtering(),
-            super::glide::texture_lod()
+            super::glide::texture_lod(),
+            super::shadow::shadows()
         );
         // the pace keeps to the window's display; the compositor's rate beside it (another
         // display's with two)

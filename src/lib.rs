@@ -146,6 +146,7 @@ impl Game for MyGame {
                     options::fullscreen(),
                     options::window_size(),
                     options::anti_aliasing(),
+                    options::shadows(),
                     options::textures(),
                     options::frame_rate_display(),
                 ]

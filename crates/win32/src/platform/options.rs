@@ -200,6 +200,20 @@ pub fn anti_aliasing() -> Row {
     )
 }
 
+/// Sun shadows from the world scene (`shadow`): Off, Low, Medium, High.
+pub fn shadows() -> Row {
+    Row::choice(
+        "Shadows",
+        "Sun shadows of the track, objects and cars",
+        || {
+            let names = ["Off", "Low", "Medium", "High"];
+            let cur = super::shadow::shadows() as usize;
+            (names.iter().map(|s| s.to_string()).collect(), cur)
+        },
+        |k| super::shadow::set_shadows(k as u32),
+    )
+}
+
 pub fn textures() -> Row {
     Row::choice(
         "Textures",

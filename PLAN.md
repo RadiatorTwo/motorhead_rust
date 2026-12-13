@@ -11,8 +11,12 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   Checked: `MOTORHEAD_SCENE_PROBE=1` (every drawn object reachable, demo races over a lap),
   `MOTORHEAD_SCENE_DUMP=file.obj` rendered against a screenshot (the user: matches).
 - Done: Task 4 (GPU scene, camera, sun), Task 5 (cascaded shadow maps, static casters kept
-  per cascade), Task 6 (Glide's shader darkens 3D pixels by STRENGTH 0.45; on until Task 7
-  only with `MOTORHEAD_SHADOWS=1..3`). World y is up; W+0x38 points towards the sun (checked:
+  per cascade), Task 6 (Glide's shader darkens 3D pixels by STRENGTH 0.45), Task 7 (F10
+  Display "Shadows" Off/Low/Medium/High, REG_DWORD `Shadows`, default High;
+  `MOTORHEAD_SHADOWS=0..3` overrides). Measured rec1 (vsync off, 1280x960, no MSAA; the two
+  10 s reports, medians of several runs): before Task 4 397/697 fps, Off 385/683 (equal
+  within noise), High about 320/520. Off without a texture on the shadow sampler's unit was
+  268/440 on the AMD driver: a 1x1 map is bound then (`shadow::idle_map`). World y is up; W+0x38 points towards the sun (checked:
   cars lit on top, their shadows on the road). An AMD driver picked wrong cascades from a loop
   over a vec4: the shader compares explicitly.
 - Sun data per track: Goldbridge (night) colour 143,137,105 x 0.65, ambient x 0.18; the demo
@@ -25,7 +29,7 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   the race's first frame: find another way to know the track. Street lamp shadows: a project
   of its own.
 - The game draws its own car shadows (option Shadow, 0x452784): replaced in Task 8.
-- Next: Task 7 (the Shadows setting), Task 8 (the game's car shadows), Task 9 (1.0).
+- Next: Task 8 (the game's car shadows), Task 9 (1.0).
 
 ## Issue #21 (2026-12-12): every control on every binding
 

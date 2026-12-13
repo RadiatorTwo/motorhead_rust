@@ -6,6 +6,7 @@ use super::scene::{self, Camera, Placement, Screen, view_position, world_from_vi
 use glow::HasContext;
 use std::cell::Cell;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// A quality step: the maps' size, cascades, PCF taps per side.
 #[derive(Clone, Copy, Debug)]
@@ -148,10 +149,40 @@ fn cascade_corners(c: &Camera, s: &Screen, splits: &[f32]) -> Vec<[[f32; 3]; 8]>
         .collect()
 }
 
-/// The quality chosen, None: no shadows. Until the setting comes (F10), `MOTORHEAD_SHADOWS`
-/// 1..3 (Low, Medium, High) turns them on; off by default.
+/// The Shadows setting: 0 off, 1..3 Low, Medium, High (an index into `QUALITY` plus one).
+static SHADOWS: AtomicU32 = AtomicU32::new(3);
+
+/// A saved or given value as a setting: anything but 0..3 is the default, High.
+fn shadows_from(v: Option<u32>) -> u32 {
+    v.filter(|&n| n <= QUALITY.len() as u32).unwrap_or(3)
+}
+
+/// The saved choice (REG_DWORD `Shadows`, default 3, High); `<PREFIX>_SHADOWS=<n>` overrides
+/// it.
+pub fn shadows() -> u32 {
+    if let Some(n) = recomp::config::env("SHADOWS").and_then(|v| v.parse().ok()) {
+        return shadows_from(Some(n));
+    }
+    shadows_from(
+        super::advapi32::value("", "Shadows")
+            .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?))),
+    )
+}
+
+/// Preferences' OK: saved, and used from the next picture on.
+pub fn set_shadows(n: u32) {
+    super::advapi32::set_value("", "Shadows", 4, &n.to_le_bytes());
+    SHADOWS.store(shadows_from(Some(n)), Ordering::Relaxed);
+}
+
+/// At start, after the EXE is loaded.
+pub fn init() {
+    SHADOWS.store(shadows(), Ordering::Relaxed);
+}
+
+/// The quality chosen, None: no shadows (Off).
 pub fn quality() -> Option<Quality> {
-    let n: usize = recomp::config::env("SHADOWS").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let n = SHADOWS.load(Ordering::Relaxed) as usize;
     QUALITY.get(n.checked_sub(1)?).copied()
 }
 
@@ -242,6 +273,20 @@ unsafe fn depth_array(gl: &glow::Context, size: u32, n: u32, compare: bool) -> g
         gl.bind_texture(glow::TEXTURE_2D_ARRAY, None);
         t
     }
+}
+
+/// A 1x1 map of one cascade, bound for the shader's shadow sampler while no maps are drawn
+/// (Off, menus): with none bound (an AMD driver) rec1 ran at 268 instead of 397 fps, slower than
+/// with shadows on.
+pub fn idle_map(gl: &glow::Context) -> glow::Texture {
+    thread_local! { static IDLE: Cell<Option<glow::Texture>> = const { Cell::new(None) }; }
+    IDLE.with(|c| {
+        *c.get().get_or_insert_with(|| {
+            let t = unsafe { depth_array(gl, 1, 1, true) };
+            c.set(Some(t));
+            t
+        })
+    })
 }
 
 /// The calling thread's vertex array and framebuffers.
@@ -494,6 +539,14 @@ unsafe fn shot(gl: &glow::Context, fbo: glow::Framebuffer, maps: &Maps, path: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shadows_default_high() {
+        assert_eq!(shadows_from(None), 3);
+        assert_eq!(shadows_from(Some(7)), 3);
+        assert_eq!(shadows_from(Some(1)), 1);
+        assert_eq!(shadows_from(Some(0)), 0);
+    }
 
     #[test]
     fn cascade_splits_monotonic() {

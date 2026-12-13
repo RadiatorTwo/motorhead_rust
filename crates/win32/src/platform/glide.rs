@@ -251,6 +251,7 @@ pub fn init() {
     FILTER.store(filtering(), Ordering::Relaxed);
     LOD.store(texture_lod(), Ordering::Relaxed);
     MSAA.store(msaa(), Ordering::Relaxed);
+    super::shadow::init();
 }
 
 /// Preferences' OK: saved, and used from the next batch on.
@@ -1824,6 +1825,11 @@ impl Glide {
             gl.uniform_1_i32(u("shadow_map").as_ref(), 3);
             let Some((maps, frame)) = self.shadow.as_ref().filter(|_| depth) else {
                 gl.uniform_1_i32(u("shadow_on").as_ref(), 0);
+                if self.shadow.is_none() {
+                    gl.active_texture(glow::TEXTURE3);
+                    gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(super::shadow::idle_map(gl)));
+                    gl.active_texture(glow::TEXTURE0);
+                }
                 return;
             };
             gl.uniform_1_i32(u("shadow_on").as_ref(), 1);
