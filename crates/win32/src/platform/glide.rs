@@ -2963,6 +2963,7 @@ fn buffer_swap(_: &mut Cpu) -> u32 {
         g.flush(gl);
         g.resolve(gl);
         g.swaps += 1;
+        super::scene::gpu_sync(gl);
         (
             g.color,
             g.target,

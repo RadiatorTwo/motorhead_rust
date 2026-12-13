@@ -153,6 +153,7 @@ pub fn scene(c: &mut Cpu) {
     if wide {
         glide::set_view(tall());
     }
+    crate::scene::picture();
     crate::glenz::scene(c);
     if wide {
         put_back();

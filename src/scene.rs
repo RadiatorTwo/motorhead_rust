@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
 use win32::platform::mem;
-use win32::platform::scene::{Mesh, Placement, set_world, write_obj};
+use win32::platform::scene::{self, Mesh, Placement, set_world, write_obj};
 
 /// The track's record; its world (the grid of cells) at +0x1e84.
 const TRACK: Us = Us(0x73aed0);
@@ -198,31 +198,82 @@ pub fn read_world() -> Vec<Mesh> {
             out.push(mesh(obj, Placement::Static(identity)));
         }
     }
+    let mut children = Vec::new();
     for root in moving_roots() {
         out.push(mesh(root, Placement::Dynamic));
+        let mut ids = Vec::new();
         let mut child = m.rd32(root + 0xd8);
         while child != 0 {
             out.push(mesh(child, Placement::Dynamic));
+            ids.push(child);
             child = m.rd32(child + 0xdc);
+        }
+        children.push((root, ids));
+    }
+    *CHILDREN.lock().unwrap() = children;
+    out
+}
+
+/// Each moving object and the mesh ids of its children as read at the race's start: a car's
+/// wheels are hung on anew each frame from sets (layout (c)), so a child is known by its
+/// place in the chain, not by its object.
+static CHILDREN: Mutex<Vec<(u32, Vec<u32>)>> = Mutex::new(Vec::new());
+
+/// Each dynamic mesh's world placement now (a car's, a child's on its car's), by the ids the
+/// meshes were read with.
+pub fn dynamic_matrices() -> Vec<(u32, [f32; 12])> {
+    let m = mem();
+    let known = CHILDREN.lock().unwrap();
+    let mut out = Vec::new();
+    for root in moving_roots() {
+        let r = matrix(root);
+        out.push((root, r));
+        let ids = known.iter().find(|(o, _)| *o == root).map(|(_, c)| c.as_slice());
+        let mut child = m.rd32(root + 0xd8);
+        let mut k = 0;
+        while child != 0 {
+            let id = ids.and_then(|c| c.get(k)).copied().unwrap_or(child);
+            out.push((id, compose(&matrix(child), &r)));
+            child = m.rd32(child + 0xdc);
+            k += 1;
         }
     }
     out
 }
 
-/// Each dynamic mesh's world placement now (a car's, a child's on its car's).
-pub fn dynamic_matrices() -> Vec<(u32, [f32; 12])> {
+/// The race's view as drawn ([0x52120c], Scene_Build's copy of the camera).
+const VIEW: Us = Us(0x52120c);
+const CENTER_X: Us = Us(0x521298);
+const CENTER_Y: Us = Us(0x52129c);
+const SCALE_X: Us = Us(0x4d17c4);
+const SCALE_Y: Us = Us(0x4d17c8);
+
+/// Each picture's 3D, before Glide_Scene draws it (the cars and camera as `pictures.rs` put
+/// them for this picture): camera, projection, moving meshes, sun.
+pub fn picture() {
     let m = mem();
-    let mut out = Vec::new();
-    for root in moving_roots() {
-        let r = matrix(root);
-        out.push((root, r));
-        let mut child = m.rd32(root + 0xd8);
-        while child != 0 {
-            out.push((child, compose(&matrix(child), &r)));
-            child = m.rd32(child + 0xdc);
-        }
+    let w = world();
+    let view = m.rd32(VIEW.at());
+    if w == 0 || view == 0 {
+        return;
     }
-    out
+    let camera = scene::Camera {
+        rotation: std::array::from_fn(|k| f32_at(view + 0x1c + 4 * k as u32)),
+        place: std::array::from_fn(|k| f32_at(view + 0x40 + 4 * k as u32)),
+        focal: f32_at(view),
+        aspect: f32_at(view + 0x18),
+        near: f32_at(view + 4),
+        far: f32_at(view + 8),
+    };
+    let screen = scene::Screen {
+        center: [f32_at(CENTER_X.at()), f32_at(CENTER_Y.at())],
+        scale: [f32_at(SCALE_X.at()), f32_at(SCALE_Y.at())],
+    };
+    scene::set_camera(camera, screen);
+    for (id, t) in dynamic_matrices() {
+        scene::set_matrix(id, t);
+    }
+    scene::set_sun([f32_at(w + 0x38), f32_at(w + 0x3c), f32_at(w + 0x40)]);
 }
 
 /// The race's end: the track, cars and the rest freed (FF_Stop 0x434a34 at 0x47425d).
