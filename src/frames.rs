@@ -145,6 +145,10 @@ pub fn race_frame(c: &mut Cpu) {
         }
         crate::force_v10::frame();
     }
+    if f == 1 {
+        crate::scene::on_race_start();
+    }
+    crate::scene::frame(f);
     if race_log() {
         FRAME_NS.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }

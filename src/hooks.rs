@@ -46,6 +46,7 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::MENU_STEP, crate::controls::menu_step),
         (crate::controls::FIND_FILES, crate::controls::find_files),
         (crate::race_menu::TEXT, crate::race_menu::text),
+        (crate::scene::RACE_FREE, crate::scene::race_free),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table

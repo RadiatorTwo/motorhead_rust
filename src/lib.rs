@@ -20,6 +20,7 @@ mod sound;
 mod race_menu;
 mod glenz;
 mod force_v10;
+mod scene;
 
 use recomp::smc::SmcSpec;
 use recomp::ver::Version;
