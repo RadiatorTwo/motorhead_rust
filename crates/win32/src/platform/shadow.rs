@@ -22,6 +22,10 @@ pub const QUALITY: [Quality; 3] = [
     Quality { size: 4096, cascades: 4, pcf: 5 },
 ];
 
+/// How far from the camera shadows reach: world units (a car is about 5 long; the camera's
+/// own far plane, 10 000, would spread the cascades' texels too thin).
+const DISTANCE: f32 = 300.0;
+
 /// How far behind a cascade's view (towards the sun) casters are still drawn: world units.
 const CASTERS_BEHIND: f32 = 400.0;
 
@@ -160,6 +164,8 @@ pub struct ShadowMaps {
     pub matrices: Vec<[[f32; 4]; 4]>,
     /// the view depths where the cascades meet (cascades + 1)
     pub splits: Vec<f32>,
+    /// per cascade, the receiver's bias in map depth (`BIAS_TEXELS` of its texels)
+    pub bias: Vec<f32>,
     pub size: u32,
     pub pcf: u32,
 }
@@ -320,7 +326,7 @@ pub fn render(gl: &glow::Context, q: &Quality) -> Option<ShadowMaps> {
             maps.kept.iter_mut().for_each(|k| *k = None);
             maps.generation = gpu.generation;
         }
-        let splits = cascade_splits(cam.near, cam.far, q.cascades, 0.75);
+        let splits = cascade_splits(cam.near, cam.far.min(DISTANCE), q.cascades, 0.75);
         let corners = cascade_corners(&cam, &frame.screen, &splits);
         let mut viewport = [0i32; 4];
         gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
@@ -403,14 +409,40 @@ pub fn render(gl: &glow::Context, q: &Quality) -> Option<ShadowMaps> {
             }
         }
         gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        let bias = matrices.iter().map(|m| receiver_bias(m, q.size)).collect();
         Some(ShadowMaps {
             texture: maps.working,
             matrices,
             splits,
+            bias,
             size: q.size,
             pcf: q.pcf,
         })
     }
+}
+
+/// How much a shadow darkens: the colour times 1 - STRENGTH in full shadow.
+pub const STRENGTH: f32 = 0.45;
+
+/// The receiver's bias: this many of a cascade's texels (in world units) towards the sun.
+const BIAS_TEXELS: f32 = 1.5;
+
+/// `BIAS_TEXELS` of the map whose light matrix is `m` in its depth (0..1).
+fn receiver_bias(m: &[[f32; 4]; 4], size: u32) -> f32 {
+    let len = |r: &[f32; 4]| (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+    // x: 1 / h a world unit; z: 2 / (far - near), half of it in depth 0..1
+    let texel = 2.0 / (len(&m[0]) * size as f32);
+    BIAS_TEXELS * texel * len(&m[2]) / 2.0
+}
+
+/// The shader's lookup for one tap (the same lines as in Glide's fragment shader): 1 lit, 0 in
+/// shadow. A pixel without depth (`depth_mode` 0) or without a w is lit; `receiver` is the
+/// pixel's depth in the map, `map` the depth stored there.
+pub fn shade(depth_mode: i32, w: f32, receiver: f32, map: f32, bias: f32) -> f32 {
+    if depth_mode == 0 || w <= 0.0 {
+        return 1.0;
+    }
+    if receiver - bias <= map { 1.0 } else { 0.0 }
 }
 
 /// The picture of a race `MOTORHEAD_SHADOW_SHOT` (test switch) takes cascade 0 at: the cars
@@ -509,6 +541,25 @@ mod tests {
         assert!(w.holds(SUN, moved(0.2 * r), r));
         assert!(!w.holds(SUN, moved(0.3 * r), r));
         assert!(!w.holds([0.0, 1.0, 0.0], c, r));
+    }
+
+    /// Pixels drawn without depth (sky, halos, the HUD) are never shadowed.
+    #[test]
+    fn depth_off_unshadowed() {
+        assert_eq!(shade(0, 10.0, 0.9, 0.1, 0.0), 1.0);
+        assert_eq!(shade(2, 10.0, 0.9, 0.1, 0.0), 0.0);
+    }
+
+    /// A surface sampled against its own depth (stored a little off by the map's rounding and
+    /// the caster's offset) is lit: within the bias.
+    #[test]
+    fn shadow_bias_no_self_shadow() {
+        let m = light_matrix(SUN, &cube([0.0; 3], 40.0), 2048);
+        let bias = receiver_bias(&m, 2048);
+        assert!(bias > 0.0 && bias < 0.01, "{bias}");
+        let d = 0.5;
+        assert_eq!(shade(2, 10.0, d + 0.5 * bias, d, bias), 1.0);
+        assert_eq!(shade(2, 10.0, d + 2.0 * bias, d, bias), 0.0);
     }
 
     /// The cascades' corners lie at their split depths in front of the camera.

@@ -344,6 +344,8 @@ struct Glide {
     lfb_rgba: Vec<u8>,
     /// drawing LFB pixels over the picture: a program and a texture
     blit: (glow::Program, glow::Texture),
+    /// the race's 3D being drawn with sun shadows: the maps and the view they were made for
+    shadow: Option<(super::shadow::ShadowMaps, super::scene::Frame)>,
 }
 
 /// Glide's state, global: a game may draw from more than one thread (Nuclear Strike: its game
@@ -467,8 +469,10 @@ noperspective out vec2 depth;
 flat out vec4 konst;
 flat out uvec4 vmode;
 flat out vec4 st_box;
+noperspective out vec2 spos;
 void main() {
     vcol = col / 255.0;
+    spos = pos;
     konst = kc;
     st_box = box;
     vmode = mode;
@@ -502,7 +506,44 @@ vec2 st;
 flat in vec4 konst;    // the constant colour
 flat in uvec4 vmode;   // combine units and texture, packed by `add`
 flat in vec4 st_box;   // the primitive's texture rectangle
+noperspective in vec2 spos;  // the vertices' screen place, interpolated
 out vec4 color;
+
+// sun shadows (`shadow::render`): only for the race's 3D, between `shadow_pass` and `shadow_end`
+uniform int shadow_on;
+uniform sampler2DArrayShadow shadow_map;
+uniform mat4 shadow_m[4];     // world to each cascade's map
+uniform vec4 shadow_far;      // each cascade's far view depth (as many as `shadow_n`)
+uniform float shadow_bias[4]; // each cascade's receiver bias, map depth
+uniform int shadow_n;         // cascades
+uniform int shadow_pcf;       // taps per side
+uniform float shadow_size;
+uniform float shadow_strength;
+uniform mat3 cam_rot;         // the camera's axes in world space
+uniform vec3 cam_place;
+uniform vec4 screen;          // the projection's centre (xy) and scale (zw)
+
+// 1 lit, 0 in full shadow: the pixel's camera-space place from its screen place and w (1/oow,
+// as the game projected it: `scene::view_position`), to the world, to its cascade's map
+float sun_light() {
+    if (shadow_on == 0 || depth_mode == 0 || depth.y <= 0.0) return 1.0;
+    float w = 1.0 / depth.y;
+    vec2 v = (spos - screen.xy) * w / screen.zw;
+    vec3 p = v.x * cam_rot[0] + v.y * cam_rot[1] + w * cam_rot[2] + cam_place;
+    // (a loop indexing the vec4 picked wrong cascades on an AMD driver)
+    int i = w <= shadow_far.x ? 0 : w <= shadow_far.y ? 1 : w <= shadow_far.z ? 2 : w <= shadow_far.w ? 3 : 4;
+    if (i >= shadow_n) return 1.0;
+    vec3 l = (shadow_m[i] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+    if (any(lessThan(l, vec3(0.0))) || any(greaterThan(l, vec3(1.0)))) return 1.0;
+    float r = l.z - shadow_bias[i];
+    float o = 0.5 * float(shadow_pcf - 1);
+    float sum = 0.0;
+    for (int y = 0; y < shadow_pcf; y++)
+        for (int x = 0; x < shadow_pcf; x++)
+            // (no derivatives: in a branch that differs between pixels)
+            sum += textureGrad(shadow_map, vec4(l.xy + (vec2(x, y) - o) / shadow_size, float(i), r), vec2(0.0), vec2(0.0));
+    return sum / float(shadow_pcf * shadow_pcf);
+}
 
 ivec4 cc;              // colour combine: function, factor, local, other
 int cc_inv;
@@ -674,6 +715,7 @@ void main() {
     if (edge == 2) a *= cover;
     if (edge == 3) c *= cover;
     if (cover <= 0.0) discard;
+    c *= mix(1.0 - shadow_strength, 1.0, sun_light());
     // fog after the combine units: the factor is the iterated alpha
     if ((fog_mode & 0xff) == 1) {
         float f = clamp(vcol.a, 0.0, 1.0);
@@ -1199,6 +1241,7 @@ impl Glide {
                 lfb: None,
                 lfb_rgba: Vec::new(),
                 blit,
+                shadow: None,
             }
         }
     }
@@ -1680,8 +1723,7 @@ impl Glide {
             } else {
                 0
             };
-            gl.uniform_1_i32(u.edge.as_ref(), edge);
-            if opaque && edge != 1 {
+            gl.uniform_1_i32(u.edge.as_ref(), edge);            if opaque && edge != 1 {
                 gl.disable(glow::BLEND);
             } else {
                 gl.enable(glow::BLEND);
@@ -1702,6 +1744,7 @@ impl Glide {
             };
             gl.uniform_1_i32(u.depth_mode.as_ref(), depth);
             gl.uniform_1_f32(u.depth_bias.as_ref(), s.depth_bias as f32);
+            self.shadow_uniforms(gl, depth != 0);
             if depth == 0 {
                 gl.disable(glow::DEPTH_TEST);
             } else {
@@ -1769,6 +1812,40 @@ impl Glide {
             gl.color_mask(true, true, true, true);
         }
         self.batch.clear();
+    }
+
+    /// The shadow's uniforms for a batch (its program in use): on for the race's 3D drawn with
+    /// depth, the maps on texture unit 3.
+    fn shadow_uniforms(&self, gl: &glow::Context, depth: bool) {
+        let p = self.prog;
+        let u = |n| super::gl::uniform(gl, p, n);
+        unsafe {
+            // a shadow sampler must not share a unit with the other samplers, used or not
+            gl.uniform_1_i32(u("shadow_map").as_ref(), 3);
+            let Some((maps, frame)) = self.shadow.as_ref().filter(|_| depth) else {
+                gl.uniform_1_i32(u("shadow_on").as_ref(), 0);
+                return;
+            };
+            gl.uniform_1_i32(u("shadow_on").as_ref(), 1);
+            gl.active_texture(glow::TEXTURE3);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(maps.texture));
+            gl.active_texture(glow::TEXTURE0);
+            let n = maps.matrices.len();
+            let m: Vec<f32> = maps.matrices.iter().flatten().flatten().copied().collect();
+            gl.uniform_matrix_4_f32_slice(u("shadow_m").as_ref(), true, &m);
+            let four = |v: &[f32]| std::array::from_fn::<f32, 4, _>(|k| v.get(k).copied().unwrap_or(0.0));
+            gl.uniform_4_f32_slice(u("shadow_far").as_ref(), &four(&maps.splits[1..]));
+            gl.uniform_1_f32_slice(u("shadow_bias").as_ref(), &four(&maps.bias));
+            gl.uniform_1_i32(u("shadow_n").as_ref(), n as i32);
+            gl.uniform_1_i32(u("shadow_pcf").as_ref(), maps.pcf as i32);
+            gl.uniform_1_f32(u("shadow_size").as_ref(), maps.size as f32);
+            gl.uniform_1_f32(u("shadow_strength").as_ref(), super::shadow::STRENGTH);
+            let c = &frame.camera;
+            gl.uniform_matrix_3_f32_slice(u("cam_rot").as_ref(), false, &c.rotation);
+            gl.uniform_3_f32_slice(u("cam_place").as_ref(), &c.place);
+            let s = &frame.screen;
+            gl.uniform_4_f32(u("screen").as_ref(), s.center[0], s.center[1], s.scale[0], s.scale[1]);
+        }
     }
 
     /// Change the state, drawing what was batched with the old one first.
@@ -3016,7 +3093,17 @@ pub fn shadow_pass() {
     with(|g, gl| {
         g.flush(gl);
         super::scene::gpu_sync(gl);
-        super::shadow::render(gl, &q)
+        g.shadow = super::shadow::render(gl, &q).zip(super::scene::frame());
+    });
+}
+
+/// The race's 3D drawn: what follows (the HUD) without shadows.
+pub fn shadow_end() {
+    with(|g, gl| {
+        if g.shadow.is_some() {
+            g.flush(gl);
+            g.shadow = None;
+        }
     });
 }
 

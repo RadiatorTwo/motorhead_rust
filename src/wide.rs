@@ -156,6 +156,7 @@ pub fn scene(c: &mut Cpu) {
     crate::scene::picture();
     glide::shadow_pass();
     crate::glenz::scene(c);
+    glide::shadow_end();
     if wide {
         put_back();
         glide::set_view(View::Hud(0.5));
