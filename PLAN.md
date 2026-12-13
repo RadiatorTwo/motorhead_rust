@@ -1,5 +1,20 @@
 # PLAN — Motorhead
 
+## World scene (2026-12-13): the race's world on the GPU, sun shadows
+
+Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
+`docs/superpowers/plans/2026-12-13-world-scene-shadows.md`, layout of the game's data
+`docs/superpowers/specs/2026-12-13-world-scene-layout.md`. Branch `world-scene`.
+- Done (reference version): the track (a grid of cells, one object each, points in world
+  space), the cars (with their wheels, re-hung each frame) and movers read at a race's first
+  frame (`src/scene.rs` -> `win32::platform::scene`), cleared at the race's end (0x474250).
+  Checked: `MOTORHEAD_SCENE_PROBE=1` (every drawn object reachable, demo races over a lap),
+  `MOTORHEAD_SCENE_DUMP=file.obj` rendered against a screenshot (the user: matches).
+- The world record holds a sun (W+0x38, unit vector, only the software renderer shades by
+  it); on the night track it lies flat (y 0): to decide with screenshots in Task 4.
+- The game draws its own car shadows (option Shadow, 0x452784): replaced in Task 8.
+- Next: Task 4 (GPU scene, camera, sun), then shadow maps, the shader, the setting; 1.0 last.
+
 ## Issue #21 (2026-12-12): every control on every binding
 
 - Report (log): the G29's clutch (gilrs: LeftTrigger2) could not be the hand brake. Bindings
