@@ -34,6 +34,7 @@ pub mod record;
 pub mod sample;
 pub mod savestate;
 pub mod scene;
+pub mod shadow;
 pub mod setting;
 pub mod stats;
 pub mod sysinfo;
