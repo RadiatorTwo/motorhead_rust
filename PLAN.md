@@ -89,7 +89,7 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   in the reference), screenshots with the cars' sun shadows, one a car; rec1 on the reference
   as before. The 1.0 test install: an old session's scratchpad (`v10/game_files`, the
   port's exe copied next to it).
-- Next: night tracks (above), then merge the branch (ask the user).
+- Next: merge the branch (ask the user). Night tracks put off (above).
 
 ## Issue #21 (2026-12-12): every control on every binding
 
