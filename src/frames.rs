@@ -26,7 +26,15 @@ use win32::GlideExt;
 use win32::platform::options::Row;
 use win32::platform::setting::Setting;
 use win32::platform::tween::{self, LogicClock, Pacer, Statics};
-use win32::platform::{guest_call, hold_turn, input_clock, mem, without_turn};
+use win32::platform::{guest_call, hold_turn, input_clock, mem, picture_log, without_turn};
+
+/// `MOTORHEAD_PICTURE_LOG`'s counters (`win32::platform::picture_log`): points projected
+/// (0x414e54 calls), Render_Polygons calls, microseconds in Race_Draw and in the logic frame
+/// (its own drawing included).
+pub const LOG_POINTS: usize = 0;
+pub const LOG_POLYGONS: usize = 1;
+const LOG_DRAW_US: usize = 2;
+const LOG_FRAME_US: usize = 3;
 
 /// The race's frame: the clock advanced, the time step taken, the cars moved, drawn. (Not
 /// 0x47241c before it: that one also runs many times a frame while the race loads.)
@@ -138,6 +146,10 @@ pub fn race_frame(c: &mut Cpu) {
     }
     let t0 = Instant::now();
     call_original(c, RACE_FRAME.at());
+    if picture_log::on() {
+        picture_log::columns(&["points", "polygons", "draw_us", "frame_us"]);
+        picture_log::count(LOG_FRAME_US, t0.elapsed().as_micros() as u64);
+    }
     if crate::hooks::v10() {
         // the 1.0 version has no force feedback: the reference version's, worked out
         if f == 1 {
@@ -190,9 +202,15 @@ pub fn race_draw(c: &mut Cpu) {
     } else {
         LOGIC.alpha(PACER.next_shown())
     };
+    let t0 = Instant::now();
     crate::pictures::draw(alpha, || {
         crate::wide::race_draw(c, |c| call_original(c, RACE_DRAW.at()))
     });
+    if picture_log::on() {
+        // after the drawing: the swap at Race_Draw's start showed the picture before
+        picture_log::count(LOG_DRAW_US, t0.elapsed().as_micros() as u64);
+        picture_log::kind(if PICTURE.load(Ordering::Relaxed) { b'P' } else { b'F' });
+    }
     if PICTURE.load(Ordering::Relaxed) {
         crate::blur::picture_drawn();
     } else {

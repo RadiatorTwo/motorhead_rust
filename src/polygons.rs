@@ -27,6 +27,9 @@ pub(crate) const LIST: Us = Us(0x521224);
 
 pub fn render_polygons(c: &mut Cpu) {
     crate::scene::drawn(c.r[EDX]);
+    if win32::platform::picture_log::on() {
+        win32::platform::picture_log::count(crate::frames::LOG_POLYGONS, 1);
+    }
     if let Some(n) = check_every()
         && CALLS.fetch_add(1, Relaxed) % n == 0
     {

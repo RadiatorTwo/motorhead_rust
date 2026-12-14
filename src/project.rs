@@ -35,6 +35,9 @@ const CENTER_Y: Us = Us(0x52129c);
 const SCALE_Z: Us = Us(0x5212b0);
 
 pub fn project_point(c: &mut Cpu) {
+    if win32::platform::picture_log::on() {
+        win32::platform::picture_log::count(crate::frames::LOG_POINTS, 1);
+    }
     if check() {
         checked(c);
     } else if !fast(c) {

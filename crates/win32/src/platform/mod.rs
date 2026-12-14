@@ -30,6 +30,7 @@ pub mod menupad;
 pub mod misc;
 pub mod module;
 pub mod options;
+pub mod picture_log;
 pub mod record;
 pub mod sample;
 pub mod savestate;

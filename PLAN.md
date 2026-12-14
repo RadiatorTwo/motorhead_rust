@@ -1,5 +1,54 @@
 # PLAN — Motorhead
 
+## Steady frame rate (2026-12-14): more on the GPU, as in POD and Expendable
+
+The user: over 1000 fps in a race, then again and again down to about 200 with hardly
+anything changing in the picture; no single worst place, no reason to be seen. Not the
+shadows (it was so before the world scene). Goal as in POD: a high frame rate without drops.
+What is known: the rate follows what the game's code works through each picture on the CPU
+(rec8: 4730 points a picture 240 fps, 524 points 1000 fps), and every picture between logic
+frames runs Race_Draw 0x4775d8 again in full. The game's code is compiled once at the start
+(Cranelift, `compiled.bin`): nothing is compiled during a race.
+1. A log per picture (`MOTORHEAD_PICTURE_LOG=file`): its time, logic frame or picture
+   between, points (0x414e54 calls), Render_Polygons calls, Glide's draws and triangles, the
+   time in Race_Draw, waited for the pace, handed over. Slow pictures beside fast ones: what
+   the slow ones have in common is the cause. Then the sampler on the slow stretches only.
+   Done (2026-12-14, rec1, vsync off, unlimited, 1280x960, 8x MSAA, Shadows High; 12283
+   pictures, 89% pictures between): p50 1.9 ms, p90 2.7, p99 3.1. The slow tenth against
+   the fast quarter: points 2950 against 1085, Render_Polygons calls 1720 against 667, Glide
+   vertices 8900 against 3290, draws 9 against 7; the picture's time is Race_Draw's (2.8
+   against 1.1 ms, ~0.95 us a point); waited for the pace 0, handed over 0.01 ms, the logic
+   frame's own work ~0.3 ms. So the cause is the geometry the game's drawing works through,
+   nothing else. Sampler (350 fps window): spread over the drawing, 0x455e40 (shading by
+   normals) 9%, Glide_Scene 5%, 0x414bac/0x414b68 7%, Object_Draw 2%, Car_Shadow 1%, our
+   Rust (Render_Polygons, Glide) in many small entries, and an NVIDIA driver call
+   (motorhead.exe+0x28cedb, not yet named) 11-17%.
+   picture_log.rs and its lines in glide.rs, frames.rs, project.rs, polygons.rs committed
+   (2026-12-14). An earlier session's test of the logic rate (`MOTORHEAD_LOGIC_RATE`,
+   `car_log.rs`) dropped (the user).
+2. Name the driver call (motorhead.exe+0x28cedb, 11-17%: dbghelp on motorhead.pdb, see
+   "Measured with" below): if it is a wait our code causes (a read back, a buffer upload,
+   a sync), fix it first; small and cheap.
+3. Next, steps 2 and 3 of before as one (the decision after the measurement): the geometry
+   goes to the GPU unprojected, and pictures between logic frames redraw it without the
+   game's code. Render_Polygons 0x456d4c is ours in Rust already and knows each vertex's
+   object point and the object's matrix (+0x34): with each Glide vertex it gives the object
+   point and an object index; the vertex shader projects (the game's 0x414e54 rounding where
+   it matters; check by screenshots against the CPU way). A logic frame records its draws
+   (Glide state, vertices, object indices, the objects' matrices, the camera); a picture
+   between draws the record again with camera and matrices interpolated (`pictures.rs`'
+   interpolation), no Race_Draw. 2D (HUD, sprites, halos, lens flares) drawn again as
+   recorded. To find out first: what Race_Draw does besides the 3D that a picture needs
+   (blur, halos' depth reads, the game's state it changes: `STATICS`), and which faces the
+   game's own code draws (the ways Render_Polygons hands to the game, `Way::Game`; Car_Shadow
+   0x452784; the depth-sorted lists in Glide_Scene 0x4bc2f8): those need the same. F10
+   switch for A/B. Expected: the CPU works through the geometry 60 times a second only; 89%
+   of the pictures become a redraw.
+4. Later: the meshes kept on the GPU per object (POD stage B; mind the records the game
+   rewrites under an unchanged header, POD's tyre marks), and the light (0x455e40, 9%) in the
+   shader, for the logic frames' own cost.
+Each step: A/B, 5 runs in turn, the frame times' spread (1% low), not the mean; then 1.0.
+
 ## World scene (2026-12-13): the race's world on the GPU, sun shadows
 
 Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan

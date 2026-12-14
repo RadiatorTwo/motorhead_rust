@@ -1806,6 +1806,7 @@ impl Glide {
                 std::slice::from_raw_parts(self.batch.as_ptr() as *const u8, self.batch.len() * 4);
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
             gl.draw_arrays(self.batch_mode, 0, (self.batch.len() / VERTEX) as i32);
+            super::picture_log::draw(self.batch.len() / VERTEX);
             gl.disable(glow::SCISSOR_TEST);
             gl.disable(glow::BLEND);
             gl.disable(glow::DEPTH_TEST);
@@ -3062,7 +3063,9 @@ fn buffer_swap(_: &mut Cpu) -> u32 {
         }
         let t1 = std::time::Instant::now();
         super::window::show_texture(tex, w, h, gamma);
-        super::sysinfo::picture((w, h), t1 - t0, t1.elapsed());
+        let handed = t1.elapsed();
+        super::sysinfo::picture((w, h), t1 - t0, handed);
+        super::picture_log::picture(t1 - t0, handed);
         // the next frame follows the window
         let (ww, wh) = super::display::render_size();
         let a = aspect(Some(ww as f32 / wh.max(1) as f32));
