@@ -1,5 +1,15 @@
 # PLAN — Motorhead
 
+## Issue #23 (2026-12-14): a dead zone of its own for steering
+
+- Report: a G29 wants ~3% dead zone for its pedals (0%: they count as pressed) but 0-1% for
+  steering. Both came through gilrs as sticks' directions, so one dead zone for both.
+- Done: Gamepad page `Steering dead zone` (REG_DWORD `PadSteerDeadZone`: Steer left and
+  Steer right; none there: `PadDeadZone`'s value, so nothing changes until set) and `Dead zone`
+  (`PadDeadZone`: every other binding). Choices 0, 1, 2, 3, 5, 8, 12, 16, 20%. A learned
+  `Wheel steering` stays linear without dead zone; learned device pedals have none either.
+- Open: the tester checks it on the G29.
+
 ## Issue #21 (2026-12-12): every control on every binding
 
 - Report (log): the G29's clutch (gilrs: LeftTrigger2) could not be the hand brake. Bindings
