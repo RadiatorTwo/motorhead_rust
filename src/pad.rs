@@ -115,24 +115,38 @@ const CINEMATIC: u32 = 14;
 /// The tasks looked at.
 const COUNT: u32 = 24;
 
-/// The Gamepad page's dead zone of the stick (REG_DWORD `PadDeadZone`, in percent, one of
-/// `DEAD_ZONES`): inside it nothing, beyond it 0..1. Zero for hall-effect sticks (issue #14).
-const DEAD_ZONES: [u32; 7] = [0, 3, 5, 8, 12, 16, 20];
+/// The Gamepad page's dead zones of the sticks' directions, in percent, one of `DEAD_ZONES`:
+/// inside it nothing, beyond it 0..1. Zero for hall-effect sticks (issue #14). Steering has its
+/// own (issue #23: a wheel's steering through gilrs wants ~1%, its pedals as a stick ~3%).
+const DEAD_ZONES: [u32; 9] = [0, 1, 2, 3, 5, 8, 12, 16, 20];
 const DEAD_ZONE_DEFAULT: u32 = 12;
-/// The dead zone chosen (`u32::MAX`: not read from the registry yet).
+/// The dead zone of every binding but steering (REG_DWORD `PadDeadZone`; `u32::MAX`: not read
+/// from the registry yet).
 static DEAD_ZONE: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The dead zone of Steer left and Steer right (REG_DWORD `PadSteerDeadZone`; none: the other's,
+/// as before both were one).
+static STEER_DEAD_ZONE: AtomicU32 = AtomicU32::new(u32::MAX);
 
-fn dead_zone() -> u32 {
-    let v = DEAD_ZONE.load(Ordering::Relaxed);
+/// A dead zone from the registry value `name`, read once (none there: `default()`).
+fn dead_zone(zone: &AtomicU32, name: &str, default: impl FnOnce() -> u32) -> u32 {
+    let v = zone.load(Ordering::Relaxed);
     if v != u32::MAX {
         return v;
     }
-    let v = advapi32::value("", "PadDeadZone")
+    let v = advapi32::value("", name)
         .and_then(|(_, d)| Some(u32::from_le_bytes(d.get(..4)?.try_into().ok()?)))
         .filter(|v| DEAD_ZONES.contains(v))
-        .unwrap_or(DEAD_ZONE_DEFAULT);
-    DEAD_ZONE.store(v, Ordering::Relaxed);
+        .unwrap_or_else(default);
+    zone.store(v, Ordering::Relaxed);
     v
+}
+
+fn other_dead_zone() -> u32 {
+    dead_zone(&DEAD_ZONE, "PadDeadZone", || DEAD_ZONE_DEFAULT)
+}
+
+fn steer_dead_zone() -> u32 {
+    dead_zone(&STEER_DEAD_ZONE, "PadSteerDeadZone", other_dead_zone)
 }
 
 /// The Gamepad page's wheel turn (REG_DWORD `WheelTurn`, in percent, one of `WHEEL_TURNS`): how
@@ -291,7 +305,8 @@ pub fn load() {
 }
 
 /// The settings menu's Gamepad page: a row per binding (Enter, then the pad's control: added;
-/// X or Delete: none), then the stick's dead zone, force feedback and road rumble.
+/// X or Delete: none), then the sticks' dead zones (steering's, the others'), force feedback,
+/// road rumble and the wheel's rows.
 pub fn options() -> Vec<Row> {
     let ff = Row::on_off(
         "Force feedback",
@@ -316,20 +331,36 @@ pub fn options() -> Vec<Row> {
             rumble_settings();
         },
     );
-    let dead = Row::choice(
+    let dead = |name, note, zone: &'static AtomicU32, value: &'static str, get: fn() -> u32| {
+        Row::choice(
+            name,
+            note,
+            move || {
+                let cur = DEAD_ZONES.iter().position(|&v| v == get());
+                (
+                    DEAD_ZONES.iter().map(|v| format!("{v}%")).collect(),
+                    cur.unwrap_or(0),
+                )
+            },
+            move |k| {
+                zone.store(DEAD_ZONES[k], Ordering::Relaxed);
+                advapi32::set_value("", value, 4, &DEAD_ZONES[k].to_le_bytes());
+            },
+        )
+    };
+    let steer_dead = dead(
+        "Steering dead zone",
+        "Stick travel ignored around the middle when steering. 0 for hall-effect sticks",
+        &STEER_DEAD_ZONE,
+        "PadSteerDeadZone",
+        steer_dead_zone,
+    );
+    let other_dead = dead(
         "Dead zone",
-        "Stick travel ignored around the middle. 0 for hall-effect sticks",
-        || {
-            let cur = DEAD_ZONES.iter().position(|&v| v == dead_zone());
-            (
-                DEAD_ZONES.iter().map(|v| format!("{v}%")).collect(),
-                cur.unwrap_or(0),
-            )
-        },
-        |k| {
-            DEAD_ZONE.store(DEAD_ZONES[k], Ordering::Relaxed);
-            advapi32::set_value("", "PadDeadZone", 4, &DEAD_ZONES[k].to_le_bytes());
-        },
+        "The same for the other bindings (pedals as a stick: gas, brake)",
+        &DEAD_ZONE,
+        "PadDeadZone",
+        other_dead_zone,
     );
     let turn = Row::choice(
         "Wheel turn",
@@ -434,7 +465,9 @@ pub fn options() -> Vec<Row> {
                 },
             )
         })
-        .chain([dead, ff, road, steering, turn, centring, effects])
+        .chain([
+            steer_dead, other_dead, ff, road, steering, turn, centring, effects,
+        ])
         .collect()
 }
 
@@ -446,13 +479,20 @@ fn held(k: usize, p: &dinput::Pad) -> f32 {
         let first: usize = d[..k].iter().map(Vec::len).sum();
         first..first + d[k].len()
     });
+    let steer = matches!(BINDS[k].does, Does::Task(TURN_LEFT | TURN_RIGHT));
+    let dead = if steer {
+        steer_dead_zone()
+    } else {
+        other_dead_zone()
+    } as f32
+        / 100.0;
     (0..CONTROLS)
         .filter(|&c| v >> c & 1 != 0)
         .map(|c| match c {
             RT => p.triggers[0],
             LT => p.triggers[1],
             START => p.start() as u32 as f32,
-            c if c >= dinput::DIRECTION => pushed(c - dinput::DIRECTION, p),
+            c if c >= dinput::DIRECTION => pushed(c - dinput::DIRECTION, dead, p),
             _ => (p.buttons() >> c & 1) as f32,
         })
         .chain(p.device.get(devices).into_iter().flatten().copied())
@@ -460,9 +500,9 @@ fn held(k: usize, p: &dinput::Pad) -> f32 {
 }
 
 /// How far a stick is pushed in direction d (`dinput::DIRECTIONS`), 0...1: squared beyond the
-/// dead zone (fine near the middle, full at the edge); a wheel's steering as far as it is
-/// turned.
-fn pushed(d: u32, p: &dinput::Pad) -> f32 {
+/// dead zone `dead` (fine near the middle, full at the edge); a wheel's learned steering as far
+/// as it is turned.
+fn pushed(d: u32, dead: f32, p: &dinput::Pad) -> f32 {
     let axis = (d / 2) as usize;
     let s = if d % 2 == 0 {
         -p.stick[axis]
@@ -472,7 +512,6 @@ fn pushed(d: u32, p: &dinput::Pad) -> f32 {
     if p.wheel && axis == 0 {
         return (s * 100.0 / wheel_turn() as f32).clamp(0.0, 1.0);
     }
-    let dead = dead_zone() as f32 / 100.0;
     ((s - dead) / (1.0 - dead)).clamp(0.0, 1.0).powi(2)
 }
 
