@@ -86,6 +86,6 @@
 0x77faf4 g_movers  the track's moving objects (pointers), their count [0x4e3c28]
 0x44b818 Object_Lights  a cell's point lights (list: [+0] light, [+4] next; light +4 place, +0x2c range) into the object's space (+0x84 direction, +0xb4 colour)
 0x443564 Light_Software  the software renderer's shading: ambient 0x5210e4 + sun (0x521120 in object space, colour 0x5210f0) + point lights
-0x452784 Car_Shadow  the game's shadow under a car (eax the object, its +0xb0 shadow points, default 0x4dc084) into the polygon lists; saves all but eax
+0x452784 Car_Shadow  the game's shadow under a car (eax the object, its +0xb0 shadow points, default 0x4dc084) into the polygon lists; saves all but eax; hooked: left out while the sun shadows are on
 0x73adc4 g_opt_shadow  the race's Shadow option (config +0xae0) -> [0x4dc248] (0x45d138)
 0x4dc248 g_shadow_on  Objects_Draw draws car shadows (objects with +0xac != 0)

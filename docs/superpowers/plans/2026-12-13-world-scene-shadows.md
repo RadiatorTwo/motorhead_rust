@@ -182,8 +182,8 @@ Only if Task 1 (g) found any.
 **Files:**
 - Modify: `src/hooks.rs` (hook the function Task 1 named), `data/symbols.txt`
 
-- [ ] **Step 1:** Hook it: with `shadow::shadows() != 0` return without drawing (registers as the function leaves them, checked against its code); else `call_original`.
-- [ ] **Step 2:** Screenshots Off and High: one shadow per car in each. Commit.
+- [x] **Step 1:** Hook it: with `shadow::shadows() != 0` return without drawing (registers as the function leaves them, checked against its code); else `call_original`.
+- [x] **Step 2:** Screenshots Off and High: one shadow per car in each. Commit.
 
 ### Task 9: Version 1.0
 

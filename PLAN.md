@@ -77,8 +77,10 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   rule from the fog's/sky's brightness. The track's path [0x79eebc] (a pointer) is empty at
   the race's first frame: find another way to know the track. Street lamp shadows: a project
   of its own.
-- The game draws its own car shadows (option Shadow, 0x452784): replaced in Task 8.
-- Next: Task 8 (the game's car shadows), Task 9 (1.0).
+- Done: Task 8 (2026-12-14): the game's own car shadow (option Shadow, Car_Shadow 0x452784,
+  hook `car_shadow`) is left out while the sun shadows are on, drawn as before with Off.
+  Checked: rec1 with Off and High, the start grid zoomed: one shadow under the car in each.
+- Next: Task 9 (1.0).
 
 ## Issue #21 (2026-12-12): every control on every binding
 
