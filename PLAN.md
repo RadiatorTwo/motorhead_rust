@@ -80,7 +80,16 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
 - Done: Task 8 (2026-12-14): the game's own car shadow (option Shadow, Car_Shadow 0x452784,
   hook `car_shadow`) is left out while the sun shadows are on, drawn as before with Off.
   Checked: rec1 with Off and High, the start grid zoomed: one shadow under the car in each.
-- Next: Task 9 (1.0).
+- Done: Task 9 (2026-12-14), the world scene and shadows on 1.0: the track's world at
+  +0x1d84 (reference +0x1e84; Race_Draw 0x45c9fc), Race_Free 0x459aa0 (vermatch found none),
+  Car_Shadow 0x43b988, the movers, the drawn list, the view, the screen's centre and scale
+  checked by their uses and written into `data/pairs-v10.txt`; the object layout (+0xd4 LODs,
+  +0xd8/+0xdc children, +0xb0) the same in 1.0's Objects_Draw 0x439134. Checked: two demo
+  races on 1.0 with `MOTORHEAD_SCENE_PROBE` (every drawn object reached; Goldbridge's sun as
+  in the reference), screenshots with the cars' sun shadows, one a car; rec1 on the reference
+  as before. The 1.0 test install: an old session's scratchpad (`v10/game_files`, the
+  port's exe copied next to it).
+- Next: night tracks (above), then merge the branch (ask the user).
 
 ## Issue #21 (2026-12-12): every control on every binding
 

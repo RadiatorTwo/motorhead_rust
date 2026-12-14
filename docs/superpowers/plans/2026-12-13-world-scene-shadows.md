@@ -190,7 +190,7 @@ Only if Task 1 (g) found any.
 **Files:**
 - Modify: `data/pairs-v10.txt`, `data/map-v10.txt`, `src/hooks.rs` (`V10`), `src/scene.rs` (`hooks::v10()` differences)
 
-- [ ] **Step 1:** Every `Us(0x...)` of Tasks 1-8 into us.txt; `rtools vermatch ref.exe new.exe --seeds us.txt --pairs data/pairs-v10.txt > data/map-v10.txt` (CLAUDE.md "Two versions": each data address checked by hand).
-- [ ] **Step 2:** The object and car layouts compared in 1.0's code (players 0x2ab4 apart); differences in `src/scene.rs` by `hooks::v10()`.
-- [ ] **Step 3:** The .obj dump on 1.0 (demo race), compared as in Task 3. Then screenshots with shadows.
-- [ ] **Step 4:** The reference still works (one replay). PLAN.md updated. Commit; ask the user before pushing.
+- [x] **Step 1:** Every `Us(0x...)` of Tasks 1-8 into us.txt; `rtools vermatch ref.exe new.exe --seeds us.txt --pairs data/pairs-v10.txt > data/map-v10.txt` (CLAUDE.md "Two versions": each data address checked by hand).
+- [x] **Step 2:** The object and car layouts compared in 1.0's code (players 0x2ab4 apart); differences in `src/scene.rs` by `hooks::v10()`.
+- [x] **Step 3:** The .obj dump on 1.0 (demo race), compared as in Task 3. Then screenshots with shadows.
+- [x] **Step 4:** The reference still works (one replay). PLAN.md updated. Commit; ask the user before pushing.

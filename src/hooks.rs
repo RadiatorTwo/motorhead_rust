@@ -95,6 +95,8 @@ const V10: &[Us] = &[
     crate::controls::MENU_STEP,
     crate::controls::FIND_FILES,
     crate::race_menu::TEXT,
+    crate::scene::RACE_FREE,
+    CAR_SHADOW,
 ];
 
 /// Is the version that runs the 1.0 one?

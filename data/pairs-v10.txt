@@ -49,3 +49,13 @@
 73aed0 705c68   # the track (its surfaces at +0x1e8c, 1.0 +0x1d8c; 0x4c0 apart, 1.0 0x37c)
 441c60 42b6d8   # vector add (eax = edx + ebx)
 4a2b58 480400   # Car_Crash
+474250 459aa0   # Race_Free (5 callers in WinMain, edx 1 / eax 0; 1.0 without FF_Stop)
+452784 43b988   # Car_Shadow (saves all but eax, its caller Objects_Draw 0x439134)
+77faf4 7381d4   # the track's movers (pointers)
+4e3c28 4b7b2c   # their count
+77d984 73658c   # the objects the frame draws (ecx of the scene's call in Race_Draw)
+52120c 4ec108   # the race's view as drawn
+521298 4ec194   # the screen's centre x
+52129c 4ec198   # the screen's centre y
+4d17c4 4a57d0   # the projection's scale x
+4d17c8 4a57d4   # the projection's scale y

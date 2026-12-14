@@ -12,9 +12,13 @@ use std::sync::{LazyLock, Mutex};
 use win32::platform::mem;
 use win32::platform::scene::{self, Mesh, Placement, set_world, write_obj};
 
-/// The track's record; its world (the grid of cells) at +0x1e84.
+/// The track's record; its world (the grid of cells) at +0x1e84 (1.0: +0x1d84, Race_Draw's
+/// 0x45c9fc).
 const TRACK: Us = Us(0x73aed0);
-const WORLD: u32 = 0x1e84;
+
+fn world_field() -> u32 {
+    if crate::hooks::v10() { 0x1d84 } else { 0x1e84 }
+}
 /// The players' records: their car's object at +0 of each.
 const CARS: Us = Us(0x7499a9);
 const PLAYERS: u32 = 8;
@@ -43,7 +47,7 @@ pub fn drawn(obj: u32) {
 fn world() -> u32 {
     let m = mem();
     let track = m.rd32(TRACK.at());
-    if track == 0 { 0 } else { m.rd32(track + WORLD) }
+    if track == 0 { 0 } else { m.rd32(track + world_field()) }
 }
 
 /// An object, its LODs (+0xd4) and the children (+0xd8, then +0xdc) of each.
