@@ -46,6 +46,8 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::controls::MENU_STEP, crate::controls::menu_step),
         (crate::controls::FIND_FILES, crate::controls::find_files),
         (crate::race_menu::TEXT, crate::race_menu::text),
+        (crate::scene::RACE_FREE, crate::scene::race_free),
+        (CAR_SHADOW, car_shadow),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table
@@ -93,6 +95,8 @@ const V10: &[Us] = &[
     crate::controls::MENU_STEP,
     crate::controls::FIND_FILES,
     crate::race_menu::TEXT,
+    crate::scene::RACE_FREE,
+    CAR_SHADOW,
 ];
 
 /// Is the version that runs the 1.0 one?
@@ -189,6 +193,21 @@ fn lights_visible(c: &mut Cpu) {
     }
     c.r[EAX] = !lights.is_empty() as u32;
     c.r[ESP] += 4;
+}
+
+/// Car_Shadow: the game's own shape under a car (eax the object), put into the polygon lists
+/// by Objects_Draw (0x44fa7a) with the option Shadow on. With the port's sun shadows on, each
+/// car already casts its shadow: the game's shape is left out, else a car had two. The
+/// function saves every register but eax and takes no stack arguments; its caller loads eax
+/// again right after the call.
+const CAR_SHADOW: Us = Us(0x452784);
+
+fn car_shadow(c: &mut Cpu) {
+    if win32::platform::shadow::quality().is_some() {
+        c.r[recomp::rt::ESP] += 4;
+    } else {
+        call_original(c, CAR_SHADOW.at());
+    }
 }
 
 // Example: the game's frame wait, where debug commands and savestates can run.

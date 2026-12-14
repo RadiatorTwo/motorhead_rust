@@ -20,6 +20,7 @@ mod sound;
 mod race_menu;
 mod glenz;
 mod force_v10;
+mod scene;
 
 use recomp::smc::SmcSpec;
 use recomp::ver::Version;
@@ -145,6 +146,7 @@ impl Game for MyGame {
                     options::fullscreen(),
                     options::window_size(),
                     options::anti_aliasing(),
+                    options::shadows(),
                     options::textures(),
                     options::frame_rate_display(),
                 ]

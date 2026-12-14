@@ -1,5 +1,96 @@
 # PLAN — Motorhead
 
+## Steady frame rate (2026-12-14): more on the GPU, as in POD and Expendable
+
+The user: over 1000 fps in a race, then again and again down to about 200 with hardly
+anything changing in the picture; no single worst place, no reason to be seen. Not the
+shadows (it was so before the world scene). Goal as in POD: a high frame rate without drops.
+What is known: the rate follows what the game's code works through each picture on the CPU
+(rec8: 4730 points a picture 240 fps, 524 points 1000 fps), and every picture between logic
+frames runs Race_Draw 0x4775d8 again in full. The game's code is compiled once at the start
+(Cranelift, `compiled.bin`): nothing is compiled during a race.
+1. A log per picture (`MOTORHEAD_PICTURE_LOG=file`): its time, logic frame or picture
+   between, points (0x414e54 calls), Render_Polygons calls, Glide's draws and triangles, the
+   time in Race_Draw, waited for the pace, handed over. Slow pictures beside fast ones: what
+   the slow ones have in common is the cause. Then the sampler on the slow stretches only.
+   Done (2026-12-14, rec1, vsync off, unlimited, 1280x960, 8x MSAA, Shadows High; 12283
+   pictures, 89% pictures between): p50 1.9 ms, p90 2.7, p99 3.1. The slow tenth against
+   the fast quarter: points 2950 against 1085, Render_Polygons calls 1720 against 667, Glide
+   vertices 8900 against 3290, draws 9 against 7; the picture's time is Race_Draw's (2.8
+   against 1.1 ms, ~0.95 us a point); waited for the pace 0, handed over 0.01 ms, the logic
+   frame's own work ~0.3 ms. So the cause is the geometry the game's drawing works through,
+   nothing else. Sampler (350 fps window): spread over the drawing, 0x455e40 (shading by
+   normals) 9%, Glide_Scene 5%, 0x414bac/0x414b68 7%, Object_Draw 2%, Car_Shadow 1%, our
+   Rust (Render_Polygons, Glide) in many small entries, and an NVIDIA driver call
+   (motorhead.exe+0x28cedb, not yet named) 11-17%.
+   picture_log.rs and its lines in glide.rs, frames.rs, project.rs, polygons.rs committed
+   (2026-12-14). An earlier session's test of the logic rate (`MOTORHEAD_LOGIC_RATE`,
+   `car_log.rs`) dropped (the user).
+2. Name the driver call (motorhead.exe+0x28cedb, 11-17%: dbghelp on motorhead.pdb, see
+   "Measured with" below): if it is a wait our code causes (a read back, a buffer upload,
+   a sync), fix it first; small and cheap.
+3. Next, steps 2 and 3 of before as one (the decision after the measurement): the geometry
+   goes to the GPU unprojected, and pictures between logic frames redraw it without the
+   game's code. Render_Polygons 0x456d4c is ours in Rust already and knows each vertex's
+   object point and the object's matrix (+0x34): with each Glide vertex it gives the object
+   point and an object index; the vertex shader projects (the game's 0x414e54 rounding where
+   it matters; check by screenshots against the CPU way). A logic frame records its draws
+   (Glide state, vertices, object indices, the objects' matrices, the camera); a picture
+   between draws the record again with camera and matrices interpolated (`pictures.rs`'
+   interpolation), no Race_Draw. 2D (HUD, sprites, halos, lens flares) drawn again as
+   recorded. To find out first: what Race_Draw does besides the 3D that a picture needs
+   (blur, halos' depth reads, the game's state it changes: `STATICS`), and which faces the
+   game's own code draws (the ways Render_Polygons hands to the game, `Way::Game`; Car_Shadow
+   0x452784; the depth-sorted lists in Glide_Scene 0x4bc2f8): those need the same. F10
+   switch for A/B. Expected: the CPU works through the geometry 60 times a second only; 89%
+   of the pictures become a redraw.
+4. Later: the meshes kept on the GPU per object (POD stage B; mind the records the game
+   rewrites under an unchanged header, POD's tyre marks), and the light (0x455e40, 9%) in the
+   shader, for the logic frames' own cost.
+Each step: A/B, 5 runs in turn, the frame times' spread (1% low), not the mean; then 1.0.
+
+## World scene (2026-12-13): the race's world on the GPU, sun shadows
+
+Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
+`docs/superpowers/plans/2026-12-13-world-scene-shadows.md`, layout of the game's data
+`docs/superpowers/specs/2026-12-13-world-scene-layout.md`. Branch `world-scene`.
+- Done (reference version): the track (a grid of cells, one object each, points in world
+  space), the cars (with their wheels, re-hung each frame) and movers read at a race's first
+  frame (`src/scene.rs` -> `win32::platform::scene`), cleared at the race's end (0x474250).
+  Checked: `MOTORHEAD_SCENE_PROBE=1` (every drawn object reachable, demo races over a lap),
+  `MOTORHEAD_SCENE_DUMP=file.obj` rendered against a screenshot (the user: matches).
+- Done: Task 4 (GPU scene, camera, sun), Task 5 (cascaded shadow maps, static casters kept
+  per cascade), Task 6 (Glide's shader darkens 3D pixels by STRENGTH 0.45), Task 7 (F10
+  Display "Shadows" Off/Low/Medium/High, REG_DWORD `Shadows`, default High;
+  `MOTORHEAD_SHADOWS=0..3` overrides). Measured rec1 (vsync off, 1280x960, no MSAA; the two
+  10 s reports, medians of several runs): before Task 4 397/697 fps, Off 385/683 (equal
+  within noise), High about 320/520. Off without a texture on the shadow sampler's unit was
+  268/440 on the AMD driver: a 1x1 map is bound then (`shadow::idle_map`). World y is up; W+0x38 points towards the sun (checked:
+  cars lit on top, their shadows on the road). An AMD driver picked wrong cascades from a loop
+  over a vec4: the shader compares explicitly.
+- Sun data per track: Goldbridge (night) colour 143,137,105 x 0.65, ambient x 0.18; the demo
+  Bench1 (evening) 255,139,70 x 0.21, ambient x 0.16. The strength does not match the
+  pictures (Glide's light is baked in), so it cannot set the shadows' strength.
+- Later (the user, 2026-12-14): night tracks (Goldbridge: the light is the street lamps', the
+  sun's shadows fall from nowhere): weaker or no shadows there. Needs every track seen; quick
+  race offers Goldbridge only (the rest unlocked by the league?). Then a table by track or a
+  rule from the fog's/sky's brightness. The track's path [0x79eebc] (a pointer) is empty at
+  the race's first frame: find another way to know the track. Street lamp shadows: a project
+  of its own.
+- Done: Task 8 (2026-12-14): the game's own car shadow (option Shadow, Car_Shadow 0x452784,
+  hook `car_shadow`) is left out while the sun shadows are on, drawn as before with Off.
+  Checked: rec1 with Off and High, the start grid zoomed: one shadow under the car in each.
+- Done: Task 9 (2026-12-14), the world scene and shadows on 1.0: the track's world at
+  +0x1d84 (reference +0x1e84; Race_Draw 0x45c9fc), Race_Free 0x459aa0 (vermatch found none),
+  Car_Shadow 0x43b988, the movers, the drawn list, the view, the screen's centre and scale
+  checked by their uses and written into `data/pairs-v10.txt`; the object layout (+0xd4 LODs,
+  +0xd8/+0xdc children, +0xb0) the same in 1.0's Objects_Draw 0x439134. Checked: two demo
+  races on 1.0 with `MOTORHEAD_SCENE_PROBE` (every drawn object reached; Goldbridge's sun as
+  in the reference), screenshots with the cars' sun shadows, one a car; rec1 on the reference
+  as before. The 1.0 test install: an old session's scratchpad (`v10/game_files`, the
+  port's exe copied next to it).
+- Next: merge the branch (ask the user). Night tracks put off (above).
+
 ## Issue #23 (2026-12-14): a dead zone of its own for steering
 
 - Report: a G29 wants ~3% dead zone for its pedals (0%: they count as pressed) but 0-1% for
