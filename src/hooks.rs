@@ -99,6 +99,8 @@ const V10: &[Us] = &[
     crate::race_menu::TEXT,
     crate::scene::RACE_FREE,
     CAR_SHADOW,
+    CD_ICON,
+    CD_PICTURE,
 ];
 
 /// Is the version that runs the 1.0 one?
@@ -217,7 +219,7 @@ fn car_shadow(c: &mut Cpu) {
 /// other registers saved). Setup does not copy these files, and without them the game cheats
 /// the player and says nothing: 11 points off after a league race in divisions 1 and 2 once
 /// the score is over 20 (0x46d444, issue #27), only the first tracks to choose from
-/// (0x48a834). Always found here. Not on 1.0 yet (its functions are not checked).
+/// (0x48a834). Always found here, on 1.0 too (0x44feb0, 0x4500c0: the same checks).
 const CD_ICON: Us = Us(0x469a5c);
 const CD_PICTURE: Us = Us(0x469c80);
 

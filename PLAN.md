@@ -99,9 +99,9 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   on a CD drive (0x469a5c, 0x469c80); setup does not copy them. Without the first, 0x46d444
   takes 11 points off the player's score over 20 after every race in divisions 1 and 2;
   without the second, the menu offers fewer tracks (0x48a834).
-- Done: both checks hooked, always found (`hooks::cd_file_found`), reference version only.
-- Open: 1.0 (the map has both functions, 0x469a5c and 0x469c80: check them against its EXE,
-  then into `hooks::V10`); its crash after a league race (no log yet).
+- Done: both checks hooked, always found (`hooks::cd_file_found`), on 1.0 too
+  (0x44feb0, 0x4500c0: read side by side, the same files, sizes and registers).
+- Open: the crash on 1.0 after a league race (no log yet).
 
 ## Issue #23 (2026-12-14): a dead zone of its own for steering
 
