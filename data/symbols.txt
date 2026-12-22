@@ -89,3 +89,8 @@
 0x452784 Car_Shadow  the game's shadow under a car (eax the object, its +0xb0 shadow points, default 0x4dc084) into the polygon lists; saves all but eax; hooked: left out while the sun shadows are on
 0x73adc4 g_opt_shadow  the race's Shadow option (config +0xae0) -> [0x4dc248] (0x45d138)
 0x4dc248 g_shadow_on  Objects_Draw draws car shadows (objects with +0xac != 0)
+0x469a5c CD_Icon  eax 1: Motor.ico (0x8be bytes) is on a CD drive -> [0x4ddb1c] (hooked: always 1)
+0x469c80 CD_Picture  eax 1: Menu\Motor.BMP (0xb93a8 bytes) is on a CD drive -> [0x4ddb18] (hooked: always 1)
+0x469de4 League_Load  League\*.LGF; asks both CD checks
+0x46d444 League_Score  after a league race: points by place (12 10 8 6 4 3 2 1) added in every division, sorted; [0x4ddb1c] 0: the player's score over 20 loses 11 (divisions 1 and 2)
+0x48a834 Tracks_Count  the menu's tracks to choose from; [0x4ddb18] 0 or a league: only those with number % 100 < 10

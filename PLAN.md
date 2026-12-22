@@ -91,6 +91,18 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   port's exe copied next to it).
 - Next: merge the branch (ask the user). Night tracks put off (above).
 
+## Issue #27 (2026-12-23): league points taken away
+
+- Report: two first places and a third in the league, 10 points; four wins, 15 points (1.0
+  and the USA version).
+- Cause: a hidden copy protection. Loading the league looks for Motor.ico and Menu\Motor.BMP
+  on a CD drive (0x469a5c, 0x469c80); setup does not copy them. Without the first, 0x46d444
+  takes 11 points off the player's score over 20 after every race in divisions 1 and 2;
+  without the second, the menu offers fewer tracks (0x48a834).
+- Done: both checks hooked, always found (`hooks::cd_file_found`), reference version only.
+- Open: 1.0 (the map has both functions, 0x469a5c and 0x469c80: check them against its EXE,
+  then into `hooks::V10`); its crash after a league race (no log yet).
+
 ## Issue #23 (2026-12-14): a dead zone of its own for steering
 
 - Report: a G29 wants ~3% dead zone for its pedals (0%: they count as pressed) but 0-1% for

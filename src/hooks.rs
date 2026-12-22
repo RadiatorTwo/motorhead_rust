@@ -48,6 +48,8 @@ pub fn all() -> Vec<(u32, Hook)> {
         (crate::race_menu::TEXT, crate::race_menu::text),
         (crate::scene::RACE_FREE, crate::scene::race_free),
         (CAR_SHADOW, car_shadow),
+        (CD_ICON, cd_file_found),
+        (CD_PICTURE, cd_file_found),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table
@@ -208,6 +210,20 @@ fn car_shadow(c: &mut Cpu) {
     } else {
         call_original(c, CAR_SHADOW.at());
     }
+}
+
+/// The hidden CD checks when the league is loaded: is Motor.ico (0x8be bytes), is
+/// Menu\Motor.BMP (0xb93a8 bytes) on a CD drive? (names stored inverted; eax: 1 found, all
+/// other registers saved). Setup does not copy these files, and without them the game cheats
+/// the player and says nothing: 11 points off after a league race in divisions 1 and 2 once
+/// the score is over 20 (0x46d444, issue #27), only the first tracks to choose from
+/// (0x48a834). Always found here. Not on 1.0 yet (its functions are not checked).
+const CD_ICON: Us = Us(0x469a5c);
+const CD_PICTURE: Us = Us(0x469c80);
+
+fn cd_file_found(c: &mut Cpu) {
+    c.r[recomp::rt::EAX] = 1;
+    c.r[recomp::rt::ESP] += 4;
 }
 
 // Example: the game's frame wait, where debug commands and savestates can run.
