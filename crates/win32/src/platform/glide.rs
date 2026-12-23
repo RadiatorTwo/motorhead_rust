@@ -1745,7 +1745,7 @@ impl Glide {
             };
             gl.uniform_1_i32(u.depth_mode.as_ref(), depth);
             gl.uniform_1_f32(u.depth_bias.as_ref(), s.depth_bias as f32);
-            self.shadow_uniforms(gl, depth != 0);
+            self.shadow_uniforms(gl, super::shadow::takes_shadow(depth != 0, s.fog, s.blend));
             if depth == 0 {
                 gl.disable(glow::DEPTH_TEST);
             } else {
@@ -1816,15 +1816,15 @@ impl Glide {
         self.batch.clear();
     }
 
-    /// The shadow's uniforms for a batch (its program in use): on for the race's 3D drawn with
-    /// depth, the maps on texture unit 3.
-    fn shadow_uniforms(&self, gl: &glow::Context, depth: bool) {
+    /// The shadow's uniforms for a batch (its program in use): on for the race's 3D that takes
+    /// shadows (`shadow::takes_shadow`), the maps on texture unit 3.
+    fn shadow_uniforms(&self, gl: &glow::Context, takes: bool) {
         let p = self.prog;
         let u = |n| super::gl::uniform(gl, p, n);
         unsafe {
             // a shadow sampler must not share a unit with the other samplers, used or not
             gl.uniform_1_i32(u("shadow_map").as_ref(), 3);
-            let Some((maps, frame)) = self.shadow.as_ref().filter(|_| depth) else {
+            let Some((maps, frame)) = self.shadow.as_ref().filter(|_| takes) else {
                 gl.uniform_1_i32(u("shadow_on").as_ref(), 0);
                 if self.shadow.is_none() {
                     gl.active_texture(glow::TEXTURE3);

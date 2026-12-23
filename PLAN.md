@@ -91,6 +91,24 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   port's exe copied next to it).
 - Next: merge the branch (ask the user). Night tracks put off (above).
 
+## Issue #28 (2026-12-23): sun shadows on faces lost in the fog
+
+- Report: with the sun shadows far objects stand before the fog, go into it, come back.
+- Cause: a face wholly beyond 0.7 of the view's distance (view +8; `polygons.rs` `far`) is
+  painted in the bare fog colour [0x521228] with Glide's fog off (lists 0x520f24, textured
+  0x520f28) and faded into the sky by alpha. Glide's shader darkened that colour in the
+  shadow: dark shapes before the fog, until the face came near enough for Glide's own fog
+  (which comes after the shadow and hides it).
+- Done: `shadow::takes_shadow`: a batch without fog takes no shadow, but for light added on
+  (one + one, the cars' gloss). 1.0's Glide scene (0x48c774) sets the same states.
+- Checked (Goldbridge, single race, driving off from the grid): the pixels the rule changes
+  marked in magenta: the far trees, bridges and barriers, dark before the fog with the old
+  rule. The view reaches 128 units there, so the shadows (300) cover the fog's whole range.
+- Open: the report's bright mountains without fog (first picture) and the stuttering sky are
+  not explained by this; 1.0 checked in its code only.
+- Test runs: Enter every 1.2 s from 0.6 s on (10 times) starts the last race chosen, GO at
+  about 18.5 s, then Up*10000.
+
 ## Issue #27 (2026-12-23): league points taken away
 
 - Report: two first places and a third in the league, 10 points; four wins, 15 points (1.0

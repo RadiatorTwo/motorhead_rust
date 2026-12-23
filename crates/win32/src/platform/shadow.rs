@@ -480,6 +480,16 @@ fn receiver_bias(m: &[[f32; 4]; 4], size: u32) -> f32 {
     BIAS_TEXELS * texel * len(&m[2]) / 2.0
 }
 
+/// Whether a batch of the race's 3D takes shadows: drawn with depth, and not a face lost in the
+/// fog. From 0.7 of the view's distance on the game paints faces in the bare fog colour, with
+/// Glide's fog off, faded into the sky by alpha (Render_Polygons' `far`, lists 0x520f24 and
+/// 0x520f28): darkened, they stood before the fog as dark shapes (issue #28). Light added on
+/// (one + one: the cars' gloss), also drawn without fog, keeps its shadow. `fog` is grFogMode,
+/// `blend` grAlphaBlendFunction's colour factors.
+pub fn takes_shadow(depth: bool, fog: u32, blend: (u32, u32)) -> bool {
+    depth && (fog & 0xff != 0 || blend == (4, 4))
+}
+
 /// The shader's lookup for one tap (the same lines as in Glide's fragment shader): 1 lit, 0 in
 /// shadow. A pixel without depth (`depth_mode` 0) or without a w is lit; `receiver` is the
 /// pixel's depth in the map, `map` the depth stored there.
@@ -601,6 +611,18 @@ mod tests {
     fn depth_off_unshadowed() {
         assert_eq!(shade(0, 10.0, 0.9, 0.1, 0.0), 1.0);
         assert_eq!(shade(2, 10.0, 0.9, 0.1, 0.0), 0.0);
+    }
+
+    /// Faces painted in the fog's colour (no Glide fog, blended by alpha) stay as they are;
+    /// fogged faces and light added on take shadows, nothing without depth does.
+    #[test]
+    fn fog_coloured_faces_unshadowed() {
+        assert!(takes_shadow(true, 1, (4, 0)));
+        assert!(takes_shadow(true, 1, (1, 5)));
+        assert!(takes_shadow(true, 0, (4, 4)));
+        assert!(!takes_shadow(true, 0, (5, 1)));
+        assert!(!takes_shadow(true, 0, (1, 5)));
+        assert!(!takes_shadow(false, 1, (4, 0)));
     }
 
     /// A surface sampled against its own depth (stored a little off by the map's rounding and
