@@ -133,7 +133,8 @@ pub fn race_frame(c: &mut Cpu) {
     if locked(VSYNC.get()) {
         LOGIC.step();
     } else {
-        LOGIC.frame(|| picture(c), &PACER, pace(VSYNC.get()).period);
+        // (Race_Draw swaps first)
+        LOGIC.frame(|| picture(c), &PACER, period(VSYNC.get()), true);
     }
     *LAST.lock().unwrap() = Some(Instant::now());
     input_clock::logic_frame(LOGIC.frame_time());
@@ -200,7 +201,8 @@ pub fn race_draw(c: &mut Cpu) {
     let alpha = if locked(VSYNC.get()) {
         None
     } else {
-        LOGIC.alpha(PACER.next_shown())
+        // Race_Draw shows the picture before first: this one is shown a swap after that
+        LOGIC.alpha(PACER.shown_after())
     };
     // the time in the race it shows: from the frame before the newest to the newest
     let shows = (FRAME.load(Ordering::Relaxed) as f64 - 1.0) + alpha.unwrap_or(256) as f64 / 256.0;
@@ -305,79 +307,64 @@ pub fn options() -> [Row; 2] {
     ]
 }
 
-/// The pictures' pace: our clock's time between two (zero: none), and the refreshes each
-/// picture is shown for (the swap's interval, 0: vsync off).
-struct Pace {
-    period: Duration,
-    interval: u32,
+/// The time between two pictures (zero: unlimited, or left to the swaps).
+fn period(vsync: bool) -> Duration {
+    period_at(vsync, fps_limit(), win32::platform::window::refresh_hz())
 }
 
-/// With vsync the swap paces (a picture every `interval` refreshes): our clock beside the
-/// display's, both pacing, drifted against each other and a picture now and then missed its
-/// refresh (60 Hz: pictures of 33 ms among those of 16.7, on our pace kept to the compositor's
-/// refreshes). Our clock paces only a limit the swap cannot give (no whole number of
-/// refreshes), and everything without vsync.
-fn pace(vsync: bool) -> Pace {
-    // the window's display (the compositor's rate can be another display's)
-    let hz = win32::platform::window::refresh_hz()
-        .or_else(|| win32::platform::window::vblank().map(|(_, p)| 1.0 / p.as_secs_f64()));
-    let secs = |s: f64| Duration::from_secs_f64(s);
-    let limit = fps_limit();
-    if !vsync {
-        let period = match (limit, hz) {
-            // a picture each refresh (each second, third... above `MAX_FPS`)
-            (FPS_DISPLAY, Some(hz)) => refreshes(hz, MAX_FPS) as f64 / hz,
-            (FPS_DISPLAY, None) => 1.0 / DEFAULT_FPS,
-            (FPS_NONE, _) => 0.0,
-            (n, _) => 1.0 / n as f64,
-        };
-        return Pace {
-            period: secs(period),
-            interval: 0,
-        };
-    }
-    let Some(hz) = hz else {
-        // the display's rate unknown: the swap paces, our clock keeps to a number's limit
-        let period = match limit {
-            FPS_DISPLAY | FPS_NONE => 0.0,
-            n => 1.0 / n as f64,
-        };
-        return Pace {
-            period: secs(period),
-            interval: 1,
-        };
-    };
-    match limit {
-        FPS_DISPLAY => Pace {
-            period: Duration::ZERO,
-            interval: refreshes(hz, MAX_FPS),
-        },
-        FPS_NONE => Pace {
-            period: Duration::ZERO,
-            interval: 1,
-        },
-        n => {
+fn period_at(vsync: bool, limit: u32, hz: Option<f64>) -> Duration {
+    let secs = match (limit, hz) {
+        // a picture each refresh (each second, third... above `MAX_FPS`)
+        (FPS_DISPLAY, Some(hz)) => refreshes(hz, MAX_FPS) as f64 / hz,
+        // the display's rate unknown: with vsync the swap paces
+        (FPS_DISPLAY, None) if vsync => 0.0,
+        (FPS_DISPLAY, None) => 1.0 / DEFAULT_FPS,
+        (FPS_NONE, Some(hz)) if vsync => 1.0 / hz,
+        (FPS_NONE, _) => 0.0,
+        (n, Some(hz)) if vsync => {
             let k = hz / n as f64;
-            if k <= 1.01 {
-                // the display no faster than the limit: each refresh
-                Pace {
-                    period: Duration::ZERO,
-                    interval: 1,
-                }
-            } else if (k - k.round()).abs() < 0.01 {
-                // a whole number of refreshes a picture (120 on 240 Hz)
-                Pace {
-                    period: Duration::ZERO,
-                    interval: k.round() as u32,
-                }
+            let whole = (k - 0.02).ceil().max(1.0);
+            // whole refreshes while that keeps near the limit (75 on 144 Hz: 72); else the
+            // limit's own time, each picture at the refresh next to its turn (144 on 240 Hz)
+            if whole / k.max(1.0) > 1.05 {
+                1.0 / n as f64
             } else {
-                // 60 on 144 Hz: by our clock, each picture at the refresh after its turn
-                Pace {
-                    period: secs(1.0 / n as f64),
-                    interval: 1,
-                }
+                whole / hz
             }
         }
+        (n, _) => 1.0 / n as f64,
+    };
+    Duration::from_secs_f64(secs)
+}
+
+/// Refreshes shorter than this may have a picture ready ahead (`gl::set_queue`: a refresh of
+/// delay, below 100 Hz more than 10 ms).
+const QUEUE_BELOW: Duration = Duration::from_millis(10);
+
+/// At a buffer swap: vsync set as chosen, and the wait for this picture's turn (recomp_kit's
+/// `frame_limit::pace`). With vsync each picture has a refresh of the window's display, by
+/// number (`vblank::grid`), is swapped before it and shows the race at its time. Left to the
+/// swaps alone (as here before), a picture showed the race at the time it was drawn at, and
+/// the swap returned at once or late as the driver liked: at 120 Hz uneven steps.
+fn pace(vsync: bool) {
+    use win32::platform::{gl, vblank, window};
+    gl::set_vsync(vsync);
+    let period = period(vsync);
+    if !vsync || period.is_zero() {
+        gl::set_queue(false);
+        return PACER.pace(period);
+    }
+    // the picture before is on its way to the display
+    window::present_wait();
+    let every = window::refresh_hz().map(|hz| Duration::from_secs_f64(1.0 / hz));
+    let each = every.is_some_and(|e| period.div_duration_f64(e) < 1.02);
+    let queue = each && window::fills_display() && every.is_some_and(|e| e < QUEUE_BELOW);
+    gl::set_queue(queue);
+    match vblank::grid() {
+        Some(g) => PACER.pace_on(period.div_duration_f64(g.every()), &g, queue),
+        // a variable refresh, or not Windows: the swap holds back what is too fast
+        None if each => PACER.follow(period),
+        None => PACER.pace(period),
     }
 }
 
@@ -436,18 +423,41 @@ impl GlideExt for Frames {
     fn before_shown(&self) {
         let vsync = VSYNC.get();
         log_pace(vsync);
-        let lock = locked(vsync);
-        win32::platform::gl::set_swap_wait(lock);
-        if lock {
-            win32::platform::gl::set_swap_interval(1);
+        if locked(vsync) {
+            win32::platform::gl::set_queue(false);
+            win32::platform::gl::set_vsync(true);
             // the game no faster than the display if the driver ignores vsync
             let hz = win32::platform::window::refresh_hz().unwrap_or(DEFAULT_FPS);
             without_turn(|| PACER.pace(Duration::from_secs_f64(1.0 / (hz * 1.02))));
             return;
         }
-        let p = pace(vsync);
-        win32::platform::gl::set_swap_interval(p.interval);
-        without_turn(|| PACER.pace(p.period));
+        without_turn(|| pace(vsync));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_on_a_display() {
+        let fps = |vsync, limit, hz| {
+            let p = period_at(vsync, limit, hz).as_secs_f64();
+            if p == 0.0 { 0 } else { (1.0 / p).round() as u32 }
+        };
+        // each refresh, at most `MAX_FPS`
+        assert_eq!(fps(true, FPS_DISPLAY, Some(120.0)), 120);
+        assert_eq!(fps(true, FPS_DISPLAY, Some(480.001)), 240);
+        assert_eq!(fps(true, FPS_NONE, Some(480.0)), 480);
+        // a limit in whole refreshes, or nearly; else its own time
+        assert_eq!(fps(true, 120, Some(240.0)), 120);
+        assert_eq!(fps(true, 240, Some(120.0)), 120);
+        assert_eq!(fps(true, 144, Some(240.0)), 144);
+        // without vsync the limit; the display's rate unknown
+        assert_eq!(fps(false, 240, Some(120.0)), 240);
+        assert_eq!(fps(false, FPS_NONE, Some(120.0)), 0);
+        assert_eq!(fps(true, FPS_DISPLAY, None), 0);
+        assert_eq!(fps(false, FPS_DISPLAY, None), 60);
     }
 }
 

@@ -649,6 +649,8 @@ pub struct Shared {
     vao: glow::VertexArray,
     /// the swap interval set: refreshes a picture stays (vsync), 0 off
     vsync: u32,
+    /// after the last swap, with a picture kept ready (`set_queue`)
+    swapped: Option<Fence>,
     /// framebuffers to copy pictures through (`stage`; framebuffers are not shared)
     pub copy_fbo: [glow::Framebuffer; 2],
 }
@@ -723,6 +725,7 @@ impl SharedParts {
             vao,
             // off Windows set at the first picture, with the surface
             vsync: if cfg!(windows) { 0 } else { u32::MAX },
+            swapped: None,
             copy_fbo,
         }
     }
@@ -775,9 +778,23 @@ impl Shared {
                 }
             }
         }
+        // one picture ready ahead of the screen and no more: the swap before this one is done
+        if let Some(f) = self.swapped.take() {
+            unsafe {
+                self.gl
+                    .client_wait_sync(f.0, glow::SYNC_FLUSH_COMMANDS_BIT, 100_000_000);
+                self.gl.delete_sync(f.0);
+            }
+        }
         let _ = surface.swap_buffers(&self.context);
-        if vsync != 0 && SWAP_WAIT.load(std::sync::atomic::Ordering::Relaxed) {
-            unsafe { self.gl.finish() };
+        if vsync != 0 {
+            if QUEUE.load(std::sync::atomic::Ordering::Relaxed) {
+                self.swapped = unsafe { self.gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0) }
+                    .ok()
+                    .map(Fence);
+            } else {
+                unsafe { self.gl.finish() };
+            }
         }
         #[cfg(not(windows))]
         release_surface(&self.context);
@@ -785,14 +802,16 @@ impl Shared {
     }
 }
 
-/// The present thread waits for each swap (`set_swap_wait`).
-static SWAP_WAIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// With vsync a finished picture may wait in the driver while the one before is shown.
+static QUEUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// With vsync, the present thread waits until each swap is done: the game, waiting for the
-/// present thread, then runs at the display's refresh, without pictures queued in the driver
-/// ahead of the screen (a port whose logic runs once each refresh).
-pub fn set_swap_wait(on: bool) {
-    SWAP_WAIT.store(on, std::sync::atomic::Ordering::Relaxed);
+/// Whether the driver may keep a picture ready ahead of the screen (vsync). With one ready, a
+/// picture that takes longer than a refresh now and then is not seen; without (glFinish after
+/// each swap) its refresh is lost: at 480 Hz, 1.1 ms a picture and one in a hundred above the
+/// 2.08 ms of a refresh, POD showed 453 a second instead of 480. It costs a refresh of delay:
+/// not for slow displays (`frame_limit::pace`).
+pub fn set_queue(on: bool) {
+    QUEUE.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Vsync: the picture changes only at the display's refresh (no tearing in fullscreen; in a

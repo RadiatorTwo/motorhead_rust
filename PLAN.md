@@ -102,6 +102,26 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   port's exe copied next to it).
 - Next: merge the branch (ask the user). Night tracks put off (above).
 
+## Vsync not smooth at 120 Hz (2026-12-28)
+
+- Cause: with vsync the swap paced alone, and each picture showed the race at the time it was
+  drawn at, not at the refresh it is shown at: uneven steps (240 Hz, a picture each refresh:
+  most between 0.20 and 0.29 logic frames instead of 0.25). A swap interval of 2 (limit 120 on
+  240 Hz) was not kept to: 207 pictures a second.
+- Done: recomp_kit's pace taken over (its 533224e, b82842b, 127c84f, b4233ee; from POD's issue
+  #22): `vblank.rs` (the refreshes from the window's own display), the new `tween.rs` clock and
+  `Pacer`, `gl::set_queue` (a picture kept ready in fullscreen from 100 Hz on); gone:
+  `set_swap_wait`, `window::vblank`. `frames::pace` / `period_at` keep our settings
+  (`VSync`, `FpsLimit`).
+- Ours, not in the kit: `Pacer::shown_after`. Race_Draw swaps first, and the time a picture
+  shows is worked out before that swap: it is the picture after the pending one (POD asks
+  after the swap). `LogicClock::frame` with `swaps_first`: one picture less of delay.
+- Measured (fullscreen on the second monitor, 240 Hz, vsync, a race's start):
+  unlimited 4668 of 4669 steps 0.25 (240.0 fps), limit 120 2319 of 2324 steps 0.50 (120.1).
+- To check: the user's main monitor at 120 Hz; a display with a variable refresh (no even
+  refreshes: the swap paces).
+- Kit: `shown_after` belongs into recomp_kit too (ask the user).
+
 ## Issue #28 (2026-12-23): sun shadows on faces lost in the fog
 
 - Report: with the sun shadows far objects stand before the fog, go into it, come back.
@@ -243,13 +263,13 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   (59.94) gave a refresh now two pictures, now none. Now, with vsync on a display of 58.5 to
   61.5 Hz, the logic runs once each refresh (`frames::locked`, `LogicClock::step`), no pictures
   between, each picture the newest frame (alpha None); the present thread waits for each swap
-  (`gl::set_swap_wait`, no pictures queued in the driver); a pace at 1.02 x the refresh in case
+  (no pictures queued in the driver: `gl::set_queue(false)`); a pace at 1.02 x the refresh in case
   the driver ignores vsync. Checked only on 240 Hz with the range widened for the test (1.00
   pictures a logic frame, the race ran); not yet on a real 60 Hz display.
 - Dead zone: gilrs' own dead zone filter (10% on Windows) is off (`dinput::new_gilrs`; the
   d-pad and jitter filters run by hand in `update`), ours is a choice on the Gamepad page
   (`PadDeadZone`, 0 to 20%, 12 by default). Before: 10% + 12% of the rest, ~21%.
-- Kit: both (gilrs filter, `step`, `set_swap_wait`) belong into recomp_kit too (ask the user).
+- Kit: both (gilrs filter, `step`) belong into recomp_kit too (ask the user).
 - Found on the way: rec1 replays do not give the same race twice (positions at frame 600
   differ between two runs without changes).
 
@@ -479,7 +499,7 @@ Next, in this order:
 All below is committed (250515c, 9f91d2a) and pushed, the lifter also in recomp_kit
 (c86f16a).
 
-- Pacing: with vsync the swap paces (interval = refreshes a picture), our clock only for a
+- Pacing (replaced 2026-12-28, "Vsync not smooth"): with vsync the swap paces (interval = refreshes a picture), our clock only for a
   limit that is no whole number of refreshes or without vsync; the rate is the window's
   display (winit, kept by the window's thread), not the compositor's (it said 240 Hz for a
   display at 60). Was: our pace on the compositor's refreshes beside the swap, pictures of

@@ -267,7 +267,7 @@ pub fn picture(size: (u32, u32), paced: Duration, shown: Duration) {
         log!(
             "display: the window's display {}, the compositor {}",
             hz(super::window::refresh_hz()),
-            hz(super::window::vblank().map(|(_, p)| 1.0 / p.as_secs_f64()))
+            hz(super::window::compositor_hz())
         );
         let h = hooked();
         if h.is_empty() {
