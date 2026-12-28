@@ -16,6 +16,7 @@ mod fpu;
 mod polygons;
 mod polygons_v10;
 mod graphics;
+mod detail;
 mod sound;
 mod race_menu;
 mod glenz;

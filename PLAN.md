@@ -1,5 +1,16 @@
 # PLAN — Motorhead
 
+## A race's graphics options forgotten (2026-12-28)
+
+The user: view distance and reflections (Car shading), changed in a race's menu, were gone in
+the next race. The game itself: after a race its menu takes car shading, perspective and view
+distance from the race's config (0x48d605) and saves them (0x42a0c0), then the DetailMode's
+preset sets them again (0x426ee0) unless it is Custom. `src/detail.rs` (hook on Config_Load
+0x427740, 1.0 too): a race that changed one of the three turns the DetailMode to Custom, the
+other visuals as the preset has them. A window closed in a race still loses them (the game
+saves only when its menu is left). Seen by scripted runs with two races each: before, 80% and
+Reflection again in the second race; now 100% and Glenz, on 1.0 100%.
+
 ## Steady frame rate (2026-12-14): more on the GPU, as in POD and Expendable
 
 The user: over 1000 fps in a race, then again and again down to about 200 with hardly

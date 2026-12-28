@@ -101,3 +101,7 @@
 0x469de4 League_Load  League\*.LGF; asks both CD checks
 0x46d444 League_Score  after a league race: points by place (12 10 8 6 4 3 2 1) added in every division, sorted; [0x4ddb1c] 0: the player's score over 20 loses 11 (divisions 1 and 2)
 0x48a834 Tracks_Count  the menu's tracks to choose from; [0x4ddb18] 0 or a league: only those with number % 100 < 10
+0x427740 Config_Load  MotorHead.CFG into the config (eax); only from the menu's start 0x48d404, which then takes car shading, perspective, view distance (+0xaf4, +0xafc, +0xb08) and more from the last race's config [0x7d92cc] (hooked: detail.rs)
+0x426ee0 Detail_Preset  a config's (eax) visuals +0xacc..+0xb14 from its DetailMode (+0xac8: 0 Low, 1 Medium, 2 High, 3 Max, 4 Custom: nothing); when the menu is left, after 0x42a0c0
+0x42a0c0 Config_Save  the config (eax) into MotorHead.CFG, when the menu is left
+0x73a2e4 g_race_config  the race's config, the menu's too ([0x7d8ac8]); the race's menu writes into it (0x43eaf9 left, 0x43ed56 right)
