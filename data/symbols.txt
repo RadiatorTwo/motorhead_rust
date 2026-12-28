@@ -91,6 +91,11 @@
 0x4dc248 g_shadow_on  Objects_Draw draws car shadows (objects with +0xac != 0)
 0x469a5c CD_Icon  eax 1: Motor.ico (0x8be bytes) is on a CD drive -> [0x4ddb1c] (hooked: always 1)
 0x469c80 CD_Picture  eax 1: Menu\Motor.BMP (0xb93a8 bytes) is on a CD drive -> [0x4ddb18] (hooked: always 1)
+0x49d3b8 CD_Icon_Car  CD_Icon again, asked by 0x49d51c (a race's world loaded) -> [0x4e3c30]; 0: 0x41bf50 takes 3 off a car's value (+0x12e4) in network races (hooked: always 1)
+0x4b34d0 CD_Picture_Sound  CD_Picture again, asked by Sounds_Load -> [0x4f1a54] (hooked: always 1)
+0x4b3634 Sounds_Load  a race's sounds loaded (inneen.wav, ...)
+0x4b3e2c Sounds_Free  at a race's end (from Race_Free, before League_Score); [0x4f1a54] 0, no demo: reads address 0 on purpose once [0x7e9c60] (races ended) > 3 + rand() % 5
+0x73abf0 g_race_kind  1 league, 4 network, 5 demo
 0x469de4 League_Load  League\*.LGF; asks both CD checks
 0x46d444 League_Score  after a league race: points by place (12 10 8 6 4 3 2 1) added in every division, sorted; [0x4ddb1c] 0: the player's score over 20 loses 11 (divisions 1 and 2)
 0x48a834 Tracks_Count  the menu's tracks to choose from; [0x4ddb18] 0 or a league: only those with number % 100 < 10

@@ -3,6 +3,8 @@
 474a10 45a210   # Race_Frame
 469a5c 44feb0   # CD_Icon
 469c80 4500c0   # CD_Picture
+49d3b8 47ac40   # CD_Icon_Car
+4b34d0 4833a0   # CD_Picture_Sound
 4775d8 45c7c4   # Race_Draw
 4bab5c 48a78c   # Clock_Advance
 41a608 40b5e4   # Camera_Make (ecx instead of ebx, same values)

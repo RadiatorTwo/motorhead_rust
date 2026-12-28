@@ -109,6 +109,24 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
 - Test runs: Enter every 1.2 s from 0.6 s on (10 times) starts the last race chosen, GO at
   about 18.5 s, then Up*10000.
 
+## Issue #29 (2026-12-28): crash at the end of a league race
+
+- Report: crash after winning the last race (Okkun, one against one), the win not saved
+  (0.14.1, reference version): guest memory read at 0x0 in 0x4b3e2c.
+- Cause: the hidden copy protection again, nothing to do with the last race. Loading a race's
+  sounds asks for Menu\Motor.BMP on a CD drive (0x4b34d0); without it 0x4b3e2c crashes the game
+  on purpose at a race's end once more than 3 + rand() % 5 races have ended: by chance from the
+  fifth race of a session on, always in the ninth. The report's was the sixth. It runs before
+  the points and the saving, so the race counts as not driven.
+- Every copy of the check, found by the hidden names (stored inverted): the two of issue #27,
+  0x4b34d0, 0x49d3b8 (Motor.ico; without it 3 off a car's value in network races), and
+  0x436060, 0x43a944, which nothing calls. 1.0 has the same six.
+- Done: 0x4b34d0 and 0x49d3b8 always answered with found, on 1.0 too (0x4833a0, 0x47ac40).
+  Probably also the crash on 1.0 after a league race left open in issue #27.
+- Checked (both versions, a single race left by its menu, [0x7e9c60] (1.0: 0x757c04) set to
+  0x64 by `poke@`): before, the report's crash (1.0: in 0x483a80); now back to the menu and on
+  into the next race. Not played: a whole league to its end.
+
 ## Issue #27 (2026-12-23): league points taken away
 
 - Report: two first places and a third in the league, 10 points; four wins, 15 points (1.0

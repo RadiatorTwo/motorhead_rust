@@ -50,6 +50,8 @@ pub fn all() -> Vec<(u32, Hook)> {
         (CAR_SHADOW, car_shadow),
         (CD_ICON, cd_file_found),
         (CD_PICTURE, cd_file_found),
+        (CD_ICON_CAR, cd_file_found),
+        (CD_PICTURE_SOUND, cd_file_found),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table
@@ -101,6 +103,8 @@ const V10: &[Us] = &[
     CAR_SHADOW,
     CD_ICON,
     CD_PICTURE,
+    CD_ICON_CAR,
+    CD_PICTURE_SOUND,
 ];
 
 /// Is the version that runs the 1.0 one?
@@ -214,14 +218,21 @@ fn car_shadow(c: &mut Cpu) {
     }
 }
 
-/// The hidden CD checks when the league is loaded: is Motor.ico (0x8be bytes), is
+/// The hidden CD checks. When the league is loaded: is Motor.ico (0x8be bytes), is
 /// Menu\Motor.BMP (0xb93a8 bytes) on a CD drive? (names stored inverted; eax: 1 found, all
 /// other registers saved). Setup does not copy these files, and without them the game cheats
 /// the player and says nothing: 11 points off after a league race in divisions 1 and 2 once
 /// the score is over 20 (0x46d444, issue #27), only the first tracks to choose from
-/// (0x48a834). Always found here, on 1.0 too (0x44feb0, 0x4500c0: the same checks).
+/// (0x48a834). Two more copies of the same checks: Motor.ico again when a race loads its world
+/// (without it 0x41bf50 takes 3 off a car's value in network races), Menu\Motor.BMP again when
+/// a race loads its sounds (without it 0x4b3e2c reads address 0 on purpose at a race's end, by
+/// chance from the fifth race of a session on, before the league is saved: issue #29). Always
+/// found here, on 1.0 too (0x44feb0, 0x4500c0, 0x47ac40, 0x4833a0: the same checks). The last
+/// two copies (0x436060, 0x43a944) are called by nothing.
 const CD_ICON: Us = Us(0x469a5c);
 const CD_PICTURE: Us = Us(0x469c80);
+const CD_ICON_CAR: Us = Us(0x49d3b8);
+const CD_PICTURE_SOUND: Us = Us(0x4b34d0);
 
 fn cd_file_found(c: &mut Cpu) {
     c.r[recomp::rt::EAX] = 1;
