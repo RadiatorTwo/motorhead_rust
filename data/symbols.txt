@@ -105,3 +105,4 @@
 0x426ee0 Detail_Preset  a config's (eax) visuals +0xacc..+0xb14 from its DetailMode (+0xac8: 0 Low, 1 Medium, 2 High, 3 Max, 4 Custom: nothing); when the menu is left, after 0x42a0c0
 0x42a0c0 Config_Save  the config (eax) into MotorHead.CFG, when the menu is left
 0x73a2e4 g_race_config  the race's config, the menu's too ([0x7d8ac8]); the race's menu writes into it (0x43eaf9 left, 0x43ed56 right)
+0x45b39c Sky_Draw  the sky's picture and the two colours above and below it, from the view (eax); its place across is a sum: [0x731418] += turn since the last drawing (heading [0x73141c]) / pi * 1.8, mod 1

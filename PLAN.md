@@ -115,8 +115,18 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
 - Checked (Goldbridge, single race, driving off from the grid): the pixels the rule changes
   marked in magenta: the far trees, bridges and barriers, dark before the fog with the old
   rule. The view reaches 128 units there, so the shadows (300) cover the fog's whole range.
-- Open: the report's bright mountains without fog (first picture) and the stuttering sky are
-  not explained by this; 1.0 checked in its code only.
+- Open: the report's bright mountains without fog (first picture) are not explained by this;
+  1.0 checked in its code only.
+- The stuttering sky (2026-12-28; "like it's part of the motion blur"): the motion blur
+  (MotionBlur On) mixed each picture with the last logic frame's own (`blur.rs`), so the
+  ghosts of the pictures between were nearer: at 120 fps half a frame and a whole one in turn.
+  What moves shook at 60 Hz, a sky with clouds most of all. Now the pictures of the last
+  logic frame are kept (at most eight, without multisampling), each picture is mixed with the
+  one a logic frame before it. Measured at 120 fps in a turn (how far the blurred picture
+  moves against the camera): before 0.62 and 1.42 in turn, now 0.87..1.3 without the
+  alternation (step to step 0.69 -> 0.10); same frame rate (236 at a limit of 240).
+- The sky itself without blur: its place is a sum ([0x731418], turned by the heading since the
+  last drawing [0x73141c], 0x45b39c); smooth in every one of 2757 pictures at 120 fps.
 - Test runs: Enter every 1.2 s from 0.6 s on (10 times) starts the last race chosen, GO at
   about 18.5 s, then Up*10000.
 

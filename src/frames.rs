@@ -202,6 +202,9 @@ pub fn race_draw(c: &mut Cpu) {
     } else {
         LOGIC.alpha(PACER.next_shown())
     };
+    // the time in the race it shows: from the frame before the newest to the newest
+    let shows = (FRAME.load(Ordering::Relaxed) as f64 - 1.0) + alpha.unwrap_or(256) as f64 / 256.0;
+    crate::blur::begin(shows);
     let t0 = Instant::now();
     crate::pictures::draw(alpha, || {
         crate::wide::race_draw(c, |c| call_original(c, RACE_DRAW.at()))
@@ -211,11 +214,7 @@ pub fn race_draw(c: &mut Cpu) {
         picture_log::count(LOG_DRAW_US, t0.elapsed().as_micros() as u64);
         picture_log::kind(if PICTURE.load(Ordering::Relaxed) { b'P' } else { b'F' });
     }
-    if PICTURE.load(Ordering::Relaxed) {
-        crate::blur::picture_drawn();
-    } else {
-        crate::blur::frame_drawn();
-    }
+    crate::blur::drawn();
 }
 
 /// A picture between logic frames: the race's drawing again, everything it changed in the

@@ -281,8 +281,8 @@ struct Glide {
     ms: Option<(glow::Renderbuffer, u32, u64, glow::Renderbuffer)>,
     made: u64,
     ms_max: u32,
-    /// a picture kept (`keep_picture`): its renderbuffer, the target's size and the samples
-    kept: Option<(glow::Renderbuffer, (u32, u32), u32)>,
+    /// the pictures kept (`keep_picture`) by slot: their renderbuffer and the target's size
+    kept: Vec<Option<(glow::Renderbuffer, (u32, u32))>>,
     prog: glow::Program,
     vbo: glow::Buffer,
     /// what contexts do not share (vertex arrays, framebuffers), per thread drawing
@@ -1193,7 +1193,7 @@ impl Glide {
                 ms: None,
                 made: 0,
                 ms_max: gl.get_parameter_i32(glow::MAX_SAMPLES).max(0) as u32,
-                kept: None,
+                kept: Vec::new(),
                 prog,
                 vbo,
                 locals: HashMap::new(),
@@ -1552,28 +1552,30 @@ impl Glide {
         }
     }
 
-    /// Copy the picture's colour between the framebuffer drawn into and the kept picture
-    /// (`keep`: into it, made at the target's size and samples first; else back, if one of
-    /// this size is kept).
-    fn kept_copy(&mut self, gl: &glow::Context, keep: bool) {
+    /// Copy the picture's colour between the framebuffer drawn into and the kept picture `slot`
+    /// (`keep`: into it, made at the target's size first; else back, if one of this size is
+    /// kept there). Kept without multisampling (several of them at 8 samples would take
+    /// hundreds of MB): the copy resolves the samples, the way back gives each the pixel.
+    fn kept_copy(&mut self, gl: &glow::Context, slot: usize, keep: bool) {
         self.flush(gl);
-        let samples = self.ms.map_or(0, |m| m.1);
-        let fits = |k: &(glow::Renderbuffer, (u32, u32), u32)| k.1 == self.target && k.2 == samples;
+        if self.kept.len() <= slot {
+            self.kept.resize(slot + 1, None);
+        }
         unsafe {
-            if !self.kept.as_ref().is_some_and(fits) {
+            if !self.kept[slot].is_some_and(|k| k.1 == self.target) {
                 if !keep {
                     return;
                 }
-                if let Some((rb, ..)) = self.kept.take() {
+                if let Some((rb, _)) = self.kept[slot].take() {
                     gl.delete_renderbuffer(rb);
                 }
                 let rb = gl.create_renderbuffer().expect("GL renderbuffer");
                 gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rb));
                 let (w, h) = (self.target.0 as i32, self.target.1 as i32);
-                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, samples as i32, glow::RGBA8, w, h);
-                self.kept = Some((rb, self.target, samples));
+                gl.renderbuffer_storage(glow::RENDERBUFFER, glow::RGBA8, w, h);
+                self.kept[slot] = Some((rb, self.target));
             }
-            let rb = self.kept.unwrap().0;
+            let rb = self.kept[slot].unwrap().0;
             let drawn = self.draw_fbo(gl);
             // a framebuffer of this thread's for the kept picture, for this copy
             let f = gl.create_framebuffer().expect("GL framebuffer");
@@ -3074,23 +3076,23 @@ fn buffer_swap(_: &mut Cpu) -> u32 {
     0
 }
 
-/// Keep the picture drawn so far (its colour), for `restore_picture`. Motorhead's motion blur
-/// draws each picture over the last one: with pictures between logic frames each starts from
-/// the logic frame's own, as at the game's frame rate.
 /// The depth buffer at `points` of the Glide screen (from the top left) as Glide's z-buffer
 /// keeps it, a picture late (`Glide::depth_late`); None beside the screen or without Glide.
 pub fn depth_at(points: &[(i64, i64)]) -> Vec<Option<u16>> {
     with(|g, gl| g.depth_points(gl, points)).unwrap_or_else(|| vec![None; points.len()])
 }
 
-pub fn keep_picture() {
-    with(|g, gl| g.kept_copy(gl, true));
+/// Keep the picture drawn so far (its colour) as number `slot`, for `restore_picture`.
+/// Motorhead's motion blur draws each picture over the last one: with pictures between logic
+/// frames each starts from the one a logic frame before it, as at the game's frame rate.
+pub fn keep_picture(slot: usize) {
+    with(|g, gl| g.kept_copy(gl, slot, true));
 }
 
-/// Put the kept picture's colour back into the picture being drawn (nothing if none is kept at
-/// this size).
-pub fn restore_picture() {
-    with(|g, gl| g.kept_copy(gl, false));
+/// Put the kept picture `slot`'s colour back into the picture being drawn (nothing if none is
+/// kept there at this size).
+pub fn restore_picture(slot: usize) {
+    with(|g, gl| g.kept_copy(gl, slot, false));
 }
 
 /// The sun's shadow maps for this picture, before the race's 3D (what was batched is drawn
