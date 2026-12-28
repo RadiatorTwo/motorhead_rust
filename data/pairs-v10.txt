@@ -5,6 +5,8 @@
 469c80 4500c0   # CD_Picture
 49d3b8 47ac40   # CD_Icon_Car
 4b34d0 4833a0   # CD_Picture_Sound
+4a6e6c 4821d4   # Noise_Load
+4f1504 4c44e0   # g_same_drive
 4775d8 45c7c4   # Race_Draw
 4bab5c 48a78c   # Clock_Advance
 41a608 40b5e4   # Camera_Make (ecx instead of ebx, same values)

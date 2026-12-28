@@ -52,6 +52,7 @@ pub fn all() -> Vec<(u32, Hook)> {
         (CD_PICTURE, cd_file_found),
         (CD_ICON_CAR, cd_file_found),
         (CD_PICTURE_SOUND, cd_file_found),
+        (NOISE_LOAD, noise_load),
     ];
     let v10 = v10();
     let mut all: Vec<(u32, Hook)> = table
@@ -105,6 +106,7 @@ const V10: &[Us] = &[
     CD_PICTURE,
     CD_ICON_CAR,
     CD_PICTURE_SOUND,
+    NOISE_LOAD,
 ];
 
 /// Is the version that runs the 1.0 one?
@@ -237,6 +239,20 @@ const CD_PICTURE_SOUND: Us = Us(0x4b34d0);
 fn cd_file_found(c: &mut Cpu) {
     c.r[recomp::rt::EAX] = 1;
     c.r[recomp::rt::ESP] += 4;
+}
+
+/// Loads Data\noise.tga, and hides the drive's serial number in it at the first start. With
+/// another number in it later (a game folder already played in Windows, copied to the port,
+/// whose number is always the same) the game clears [0x4f1504] by chance (rand & 7 over 3; the
+/// seed is the clock in ms when the window opens), and a race's loading then frees the list
+/// +0x98 of one object in eight: a crash (guest memory read at 0x0 in 0x41f151). The flag stays
+/// set here; on 1.0 too (0x4821d4, 0x4c44e0).
+const NOISE_LOAD: Us = Us(0x4a6e6c);
+const SAME_DRIVE: Us = Us(0x4f1504);
+
+fn noise_load(c: &mut Cpu) {
+    call_original(c, NOISE_LOAD.at());
+    win32::platform::mem().wr32(SAME_DRIVE.at(), 1);
 }
 
 // Example: the game's frame wait, where debug commands and savestates can run.

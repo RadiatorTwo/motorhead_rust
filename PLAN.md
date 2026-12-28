@@ -126,6 +126,17 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
 - Checked (both versions, a single race left by its menu, [0x7e9c60] (1.0: 0x757c04) set to
   0x64 by `poke@`): before, the report's crash (1.0: in 0x483a80); now back to the menu and on
   into the next race. Not played: a whole league to its end.
+- Then every other crash on purpose looked for (both versions, all code found and the gaps
+  between): fixed bad addresses, division by zero, jumps to constants, endless loops, int3/ud2;
+  hidden texts (one byte xor or add); drive, serial number, registry and date calls. The null
+  read in 0x4b3e2c is the only one of its kind. One more hidden check: Noise_Load 0x4a6e6c
+  compares the drive's serial number with the one hidden in Data\noise.tga at the first start;
+  another one (a folder already played in Windows, copied to the port) clears [0x4f1504] by
+  chance and a race's loading crashes in 0x41f151. The chance hangs on the clock in ms when the
+  window opens: here always 0, never a crash (6 of 6 starts); with 1 it comes.
+- Done: the flag stays set (`hooks::noise_load`), on 1.0 too. Checked on the reference with a
+  foreign number and the seed 1: crash without the hook, the race runs with it. On 1.0 only
+  that races still load.
 
 ## Issue #27 (2026-12-23): league points taken away
 

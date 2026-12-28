@@ -96,6 +96,8 @@
 0x4b3634 Sounds_Load  a race's sounds loaded (inneen.wav, ...)
 0x4b3e2c Sounds_Free  at a race's end (from Race_Free, before League_Score); [0x4f1a54] 0, no demo: reads address 0 on purpose once [0x7e9c60] (races ended) > 3 + rand() % 5
 0x73abf0 g_race_kind  1 league, 4 network, 5 demo
+0x4a6e6c Noise_Load  Data\noise.tga; the drive's serial number hidden in it (+0xa4d5, set: +0xa4d4 1) at the first start, compared later: another one clears [0x4f1504] by chance (hooked: stays 1)
+0x4f1504 g_same_drive  0: World_Load 0x49d51c frees +0x98 of one object in eight, a crash in 0x41f151
 0x469de4 League_Load  League\*.LGF; asks both CD checks
 0x46d444 League_Score  after a league race: points by place (12 10 8 6 4 3 2 1) added in every division, sorted; [0x4ddb1c] 0: the player's score over 20 loses 11 (divisions 1 and 2)
 0x48a834 Tracks_Count  the menu's tracks to choose from; [0x4ddb18] 0 or a league: only those with number % 100 < 10
