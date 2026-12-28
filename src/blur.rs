@@ -3,7 +3,7 @@
 //! With it on, Glide's scene (0x4bc2f8, and 0x4bebcc) clears no picture: it draws the scene
 //! with a constant alpha of 0x80 (grAlphaCombine local constant, grAlphaBlendFunction
 //! 1 - src alpha, src alpha) over the last one, which keeps half of it. That is meant for a
-//! picture per frame (60 a second here). The port shows up to 240 pictures a second: each
+//! picture per frame (60 a second here). The port shows many more pictures a second: each
 //! halved the last again, and the halos and lens flares (added, not blended) summed up to
 //! about six times their light instead of twice. So each picture starts from the one shown a
 //! logic frame before it (`glide::restore_picture`): half the scene now and half the picture

@@ -57,8 +57,8 @@ them installed already.
   640x480. Alt+Enter switches to fullscreen.
 - **Widescreen:** A race fills a wide screen and shows more of the track to the sides. The
   HUD stays in the middle.
-- **Smooth:** The game shows as many pictures as your monitor can display (up to 240 per
-  second). The race itself still runs at the same speed as on the original.
+- **Smooth:** The game shows as many pictures as your monitor can display. The race
+  itself still runs at the same speed as on the original.
 - **Gamepad like a modern racing game:** Analog steering and analog gas and brake on the
   triggers, whatever control layout is chosen in the game. See below.
 - **Settings menu (F10):** All new options in one place, see below.
@@ -103,7 +103,7 @@ Tab) switch between the pages. Escape or F10 closes the menu. The mouse works to
 | Frame rate display | Shows how many pictures per second you get. F12 does the same. |
 | Widescreen | Races as wide as the window, the HUD in the middle. On by default. |
 | Vsync | The picture changes only when the screen refreshes, so it never tears. On by default. |
-| Frame limit | The most pictures per second in a race. "Display" matches your screen's refresh rate (up to 240). |
+| Frame limit | The most pictures per second in a race. "Display" matches your screen's refresh rate. |
 
 **Advanced**
 

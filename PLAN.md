@@ -118,8 +118,18 @@ Design `docs/superpowers/specs/2026-12-13-world-scene-design.md`, plan
   after the swap). `LogicClock::frame` with `swaps_first`: one picture less of delay.
 - Measured (fullscreen on the second monitor, 240 Hz, vsync, a race's start):
   unlimited 4668 of 4669 steps 0.25 (240.0 fps), limit 120 2319 of 2324 steps 0.50 (120.1).
-- To check: the user's main monitor at 120 Hz; a display with a variable refresh (no even
-  refreshes: the swap paces).
+- "Locked at 120 but not smooth" (2026-12-28, vsync on and off alike): no fault found in the
+  port. Every picture's race step fits its time, camera and cars go on evenly, and 60 finished
+  pictures in a row (120 fps, a window) move evenly too (tracked by image). The user's main
+  monitor can do 480 Hz and was set to 120 in Windows: most likely that (the user agrees; not
+  yet compared at 480 Hz). First ask for the monitor's rate at such reports.
+- Open: in two of the runs bursts of pictures of 40 to 160 ms, not in later runs of the same
+  drive; cause unknown (perhaps other games' test runs on the PC: seen later the same evening).
+- Frame limit "Display" stopped at 240 (`MAX_FPS`): gone, a 480 Hz display gets 480; 480 is a
+  choice of its own too. Unit test only. To check on a quiet PC: does the race keep 480 (2.08 ms
+  a picture; the one run had other games beside it: median 2.9 ms, not usable).
+- To check: what the main monitor really shows (measured on the second one only); a display
+  with a variable refresh (no even refreshes: the swap paces).
 - Kit: `shown_after` belongs into recomp_kit too (ask the user).
 
 ## Issue #28 (2026-12-23): sun shadows on faces lost in the fog
@@ -704,7 +714,7 @@ Framework in `crates/`: copied from recomp_kit 29f5eb9 2026-11-25, brought up to
   resolution, anti-aliasing, textures, frame rate): the user checked it with widescreen
   (2026-11-26)
 - [x] vsync and frame limit in the F10 menu, page Display (2026-11-27, `frames.rs`): Vsync
-  on/off (registry `VSync`), Frame limit Display / 60..360 / Unlimited (registry `FpsLimit`, 0
+  on/off (registry `VSync`), Frame limit Display / 60..480 / Unlimited (registry `FpsLimit`, 0
   Display, 1 Unlimited). Only the race's pictures, the menus stay at 60 (the game counts their
   frames). No choice under 60: each logic frame draws a picture.
 - [x] gamepad (2026-11-26, `pad.rs`): the game asks for each race task through 0x43bd60

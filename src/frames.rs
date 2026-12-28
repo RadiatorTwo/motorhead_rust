@@ -55,9 +55,6 @@ const RATE: u32 = 60;
 
 /// Pictures a second when the display's refresh rate is unknown.
 const DEFAULT_FPS: f64 = 60.0;
-/// The most pictures a second: a faster display gets a picture every second (third...)
-/// refresh.
-const MAX_FPS: f64 = 240.0;
 
 /// The game's static data (DGROUP and .bss: no memory between them), put back after each
 /// picture; `STATICS_V10` the 1.0 version's.
@@ -251,9 +248,9 @@ fn picture_inner(c: &mut Cpu) {
 static VSYNC: Setting = Setting::new("VSync", "VSYNC", true);
 
 /// The frame limit's choices (F10, Display): pictures a second. `FPS_DISPLAY`: one each
-/// refresh (at most `MAX_FPS`), `FPS_NONE`: no limit. None under the logic rate: each logic
+/// refresh, `FPS_NONE`: no limit. None under the logic rate: each logic
 /// frame shows a picture.
-const FPS_CHOICES: [u32; 9] = [FPS_DISPLAY, 60, 90, 120, 144, 165, 240, 360, FPS_NONE];
+const FPS_CHOICES: [u32; 10] = [FPS_DISPLAY, 60, 90, 120, 144, 165, 240, 360, 480, FPS_NONE];
 const FPS_DISPLAY: u32 = 0;
 const FPS_NONE: u32 = 1;
 /// The limit chosen (registry `FpsLimit`), `u32::MAX` not read yet.
@@ -314,8 +311,8 @@ fn period(vsync: bool) -> Duration {
 
 fn period_at(vsync: bool, limit: u32, hz: Option<f64>) -> Duration {
     let secs = match (limit, hz) {
-        // a picture each refresh (each second, third... above `MAX_FPS`)
-        (FPS_DISPLAY, Some(hz)) => refreshes(hz, MAX_FPS) as f64 / hz,
+        // a picture each refresh
+        (FPS_DISPLAY, Some(hz)) => 1.0 / hz,
         // the display's rate unknown: with vsync the swap paces
         (FPS_DISPLAY, None) if vsync => 0.0,
         (FPS_DISPLAY, None) => 1.0 / DEFAULT_FPS,
@@ -379,12 +376,6 @@ fn locked(vsync: bool) -> bool {
     vsync && win32::platform::window::refresh_hz().is_some_and(|hz| LOCK_HZ.contains(&hz))
 }
 
-/// Refreshes a picture at `hz` for at most `max` pictures a second (480.001 Hz is two at 240,
-/// not three).
-fn refreshes(hz: f64, max: f64) -> u32 {
-    (hz / max - 0.01).ceil().max(1.0) as u32
-}
-
 /// Vsync and the frame limit into the log, at the first picture and when they change.
 fn log_pace(vsync: bool) {
     static LOGGED: Mutex<Option<(bool, u32, bool)>> = Mutex::new(None);
@@ -445,9 +436,11 @@ mod tests {
             let p = period_at(vsync, limit, hz).as_secs_f64();
             if p == 0.0 { 0 } else { (1.0 / p).round() as u32 }
         };
-        // each refresh, at most `MAX_FPS`
+        // each refresh
         assert_eq!(fps(true, FPS_DISPLAY, Some(120.0)), 120);
-        assert_eq!(fps(true, FPS_DISPLAY, Some(480.001)), 240);
+        assert_eq!(fps(true, FPS_DISPLAY, Some(480.001)), 480);
+        assert_eq!(fps(false, FPS_DISPLAY, Some(480.0)), 480);
+        assert_eq!(fps(true, 240, Some(480.001)), 240);
         assert_eq!(fps(true, FPS_NONE, Some(480.0)), 480);
         // a limit in whole refreshes, or nearly; else its own time
         assert_eq!(fps(true, 120, Some(240.0)), 120);
